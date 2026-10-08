@@ -667,6 +667,12 @@ a {
     grid-template-columns: 1fr 1fr;
   }
 
+  /* Fill the empty cell when there's an odd card count so the gap background doesn't show. */
+  .projects-grid:has(> .project-card:last-child:nth-child(odd))::after {
+    content: "";
+    background: var(--background);
+  }
+
   /* Outer card edges stay flush with the page; only the inner gutter is padded. */
   .project-card {
     padding-right: 2rem;
