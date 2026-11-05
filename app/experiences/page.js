@@ -34,14 +34,15 @@ export default function ExperiencesPage() {
               </div>
             </div>
             <p className="experience-desc">
-              Build a Retrieval-Augmented Generation (RAG) pipeline that grounds
-              an internal chatbot in company policy documents, giving consultants
-              instant, cited answers. Design and build an Evidence Centre and
-              auditor review workflow so companies can centralize evidence per
-              framework while auditors inspect, approve, or reject it in one
-              workspace. Integrate a Cyntry learning platform into the GRC SaaS
-              via external REST APIs, and expand compliance framework mapping
-              and vendor management across the product.
+              Build a Retrieval-Augmented Generation (RAG) pipeline that lets
+              consultants generate client policies in minutes instead of
+              drafting them manually. Design and build an Evidence Centre and
+              auditor review workflow with TypeScript, Node.js, React, and
+              PostgreSQL, so companies can centralize evidence per framework
+              while auditors approve or reject it in one workspace. Integrate a
+              Cyntry learning platform into the GRC SaaS via external REST APIs,
+              and expand compliance framework mapping, onboard new frameworks,
+              and enhance vendor management across the platform.
             </p>
           </div>
         </article>
@@ -66,78 +67,15 @@ export default function ExperiencesPage() {
               </div>
             </div>
             <p className="experience-desc">
-              Built MFA, a risk register, a compliance calendar, and a
-              multi-framework dashboard for a multi-tenant consulting SaaS
-              platform, cutting consultant time by up to 50%. Designed 25+ REST
-              API endpoints backed by PostgreSQL, deployed updates to a
-              DigitalOcean production environment with Spaces object storage,
-              and prototyped UI in Figma before implementation.
-            </p>
-          </div>
-        </article>
-
-        <article className="experience-row">
-          <div className="experience-content">
-            <div className="experience-top">
-              <div>
-                <span className="experience-role">Teaching Assistant</span>
-                <div className="experience-company">Saint Joseph S.S.</div>
-              </div>
-              <div className="experience-meta">
-                <div>Sep 2024 — Jan 2025</div>
-                <div>Mississauga, ON</div>
-              </div>
-            </div>
-            <p className="experience-desc">
-              Supported a grade 9 science teacher in a class of 30+ students,
-              grading assignments, creating interactive activities, and providing
-              one-on-one help. Independently planned and taught a full lesson as a
-              final project.
-            </p>
-          </div>
-        </article>
-
-        <article className="experience-row">
-          <div className="experience-content">
-            <div className="experience-top">
-              <div>
-                <span className="experience-role">Pharmacy Technician</span>
-                <div className="experience-company">Marketplace Pharmacy</div>
-              </div>
-              <div className="experience-meta">
-                <div>Sep 2023 — Aug 2025</div>
-                <div>Milton, ON</div>
-              </div>
-            </div>
-            <p className="experience-desc">
-              Received and labeled vendor shipments of 75+ products, and
-              self-taught complex pharmacy software (Fillware) to review and
-              update customer profiles and medical histories. Delivered
-              attentive service at checkout, resolving patient questions and
-              prescription concerns on the spot.
-            </p>
-          </div>
-        </article>
-
-        <article className="experience-row">
-          <div className="experience-content">
-            <div className="experience-top">
-              <div>
-                <span className="experience-role">Soccer Coach &amp; Referee</span>
-                <div className="experience-company">Ontario Soccer</div>
-              </div>
-              <div className="experience-meta">
-                <div>May 2023 — Jun 2025</div>
-                <div>Mississauga, ON</div>
-              </div>
-            </div>
-            <p className="experience-desc">
-              Coached a team of 8 players in weekly 5v5 games, managing
-              formations, substitutions, and in-game strategy while keeping the
-              environment inclusive for every skill level. Also officiated 75+
-              matches across U8 to U15 divisions, applying the Laws of the Game
-              and defusing conflicts among players, coaches, and spectators in
-              fast-paced settings.
+              Built core features for an early-stage GRC SaaS platform (MFA, a
+              risk register, a compliance calendar, and a multi-framework
+              dashboard) using TypeScript, Node.js (Express), and React, cutting
+              consultants&apos; manual work by up to 50%. Designed 25+ REST API
+              endpoints and the PostgreSQL tables behind them, deployed updates
+              to a DigitalOcean production environment with Mailgun email
+              delivery and Spaces object storage, used Docker to run and
+              troubleshoot containers, and prototyped UI in Figma before
+              implementation.
             </p>
           </div>
         </article>

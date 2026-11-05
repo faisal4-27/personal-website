@@ -56,12 +56,11 @@ export default function AboutPage() {
             <span className="skill-category">Languages</span>
             <div className="chip-row">
               <span className="chip">Python</span>
-              <span className="chip">JavaScript</span>
               <span className="chip">TypeScript</span>
+              <span className="chip">JavaScript</span>
               <span className="chip">Java</span>
               <span className="chip">C++</span>
               <span className="chip">SQL</span>
-              <span className="chip">HTML/CSS</span>
             </div>
           </div>
 
@@ -69,25 +68,28 @@ export default function AboutPage() {
             <span className="skill-category">Frameworks &amp; Libraries</span>
             <div className="chip-row">
               <span className="chip">React</span>
-              <span className="chip">Next.js</span>
+              <span className="chip">Node.js</span>
               <span className="chip">Express</span>
+              <span className="chip">Fastify</span>
               <span className="chip">FastAPI</span>
-              <span className="chip">Flask</span>
-              <span className="chip">Django</span>
+              <span className="chip">Socket.IO</span>
+              <span className="chip">Vitest</span>
             </div>
           </div>
 
           <div className="skill-group">
-            <span className="skill-category">Developer Tools</span>
+            <span className="skill-category">Technologies</span>
             <div className="chip-row">
-              <span className="chip">Git</span>
-              <span className="chip">GitHub</span>
+              <span className="chip">PostgreSQL</span>
+              <span className="chip">Redis</span>
+              <span className="chip">REST APIs</span>
+              <span className="chip">RAG</span>
               <span className="chip">Docker</span>
               <span className="chip">AWS</span>
               <span className="chip">Azure</span>
+              <span className="chip">GCP</span>
               <span className="chip">DigitalOcean</span>
-              <span className="chip">VS Code</span>
-              <span className="chip">Cursor</span>
+              <span className="chip">Git</span>
               <span className="chip">Figma</span>
             </div>
           </div>
