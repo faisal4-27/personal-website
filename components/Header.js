@@ -1,30 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 
 const NAV_LINKS = [
-  { href: "/experiences", label: "Experiences" },
-  { href: "/projects", label: "Projects" },
-  { href: "/about", label: "About Me" },
+  { href: "/#about", label: "About" },
+  { href: "/#experience", label: "Experience" },
+  { href: "/#projects", label: "Projects" },
+  { href: "/#contact", label: "Contact" },
 ];
 
 export default function Header() {
-  const pathname = usePathname();
-
   return (
     <header className="site-header">
       <nav className="nav-container" aria-label="Main navigation">
         <Link className="nav-brand" href="/">
-          Home
+          FA<span className="brand-dot">.</span>
         </Link>
         <div className="nav-center">
           {NAV_LINKS.map((link) => (
             <Link
               key={link.href}
-              className={
-                "nav-link" + (pathname === link.href ? " nav-link-active" : "")
-              }
+              className="nav-link"
               href={link.href}
             >
               {link.label}
