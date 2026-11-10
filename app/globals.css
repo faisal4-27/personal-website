@@ -740,17 +740,15 @@ body:has(.stadium) .site-footer {
 }
 
 body:has(.stadium) {
-  background: #9fd8ff;
+  background: #050806;
 }
 
 .stadium {
-  --ink: #111a14;
-  --cream: #fff8e7;
-  --red: #e63b2e;
-  --yellow: #ffd23f;
-  --blue: #9fd8ff;
-  --navy: #23315f;
-  --grass: #2f7d38;
+  --ink: #0b0f0c;
+  --cream: #ffffff;
+  --green: #1fa64a;
+  --green-dark: #0f5f2a;
+  --mint: #e7f4ea;
   position: relative;
   width: 100%;
   color: var(--ink);
@@ -767,7 +765,7 @@ body:has(.stadium) {
 }
 
 .stadium-fallback .stadium-canvas {
-  background: linear-gradient(#9fd8ff 0 45%, #3f9b45 45%);
+  background: linear-gradient(#050806 0 45%, #278a3f 45%);
 }
 
 /* Shortcut bar */
@@ -806,7 +804,7 @@ body:has(.stadium) {
   width: 1.7rem;
   height: 1.7rem;
   border-radius: 50%;
-  background: var(--red);
+  background: var(--green);
   color: var(--cream);
   font-size: 0.8rem;
 }
@@ -851,7 +849,8 @@ body:has(.stadium) {
   padding: 0.55rem 1.1rem;
   border: 2px solid var(--ink);
   border-radius: 999px;
-  background: var(--yellow);
+  background: var(--green);
+  color: var(--cream);
   font-size: 0.9rem;
   font-weight: 700;
   transition: transform 0.15s ease;
@@ -873,22 +872,23 @@ body:has(.stadium) {
   padding: 0.45rem 0.6rem 0.45rem 0.45rem;
   background: var(--ink);
   color: var(--cream);
+  border: 2px solid rgba(255, 255, 255, 0.85);
   border-radius: 12px;
   font-family: "Anton", sans-serif;
   font-size: 1rem;
   letter-spacing: 0.04em;
-  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.25);
 }
 
 .sd-team {
   padding: 0.15rem 0.45rem;
   border-radius: 6px;
-  background: var(--navy);
+  background: #2a2f2b;
   font-size: 0.8rem;
 }
 
 .sd-team-home {
-  background: var(--red);
+  background: var(--cream);
+  color: var(--ink);
 }
 
 .sd-dash {
@@ -899,8 +899,8 @@ body:has(.stadium) {
   margin-left: 0.3rem;
   padding: 0.15rem 0.45rem;
   border-radius: 6px;
-  background: var(--yellow);
-  color: var(--ink);
+  background: var(--green);
+  color: var(--cream);
   font-size: 0.8rem;
   min-width: 2.6rem;
   text-align: center;
@@ -945,7 +945,7 @@ body:has(.stadium) {
   width: 0.6rem;
   height: 0.6rem;
   border-radius: 50%;
-  background: var(--red);
+  background: var(--green);
 }
 
 .sd-title {
@@ -961,11 +961,11 @@ body:has(.stadium) {
   color: var(--cream);
   -webkit-text-stroke: clamp(2px, 0.35vw, 5px) var(--ink);
   paint-order: stroke fill;
-  text-shadow: 0.06em 0.06em 0 var(--ink);
+  text-shadow: 0.06em 0.06em 0 rgba(0, 0, 0, 0.6);
 }
 
 .sd-title span:last-child {
-  color: var(--yellow);
+  color: var(--green);
 }
 
 .sd-lede {
@@ -1007,7 +1007,7 @@ body:has(.stadium) {
   gap: 0.6rem;
   max-width: 100%;
   padding: 0.85rem 1.4rem;
-  background: var(--red);
+  background: var(--green);
   color: var(--cream);
   border: 3px solid var(--ink);
   border-radius: 999px;
@@ -1067,7 +1067,7 @@ body:has(.stadium) {
   width: 2.1rem;
   height: 2.1rem;
   border-radius: 10px 10px 14px 14px;
-  background: var(--red);
+  background: var(--ink);
   color: var(--cream);
   font-family: "Anton", sans-serif;
   font-size: 1rem;
@@ -1085,14 +1085,14 @@ body:has(.stadium) {
 
 .sd-card h2 em {
   font-style: normal;
-  color: var(--red);
+  color: var(--green);
 }
 
 .sd-card p {
   margin: 0 0 0.75rem;
   font-size: 1rem;
   line-height: 1.6;
-  color: #2c3a30;
+  color: #2b302c;
 }
 
 /* About */
@@ -1111,6 +1111,7 @@ body:has(.stadium) {
   border: 3px solid var(--ink);
   border-radius: 16px;
   transform: rotate(3deg);
+  filter: grayscale(1) contrast(1.05);
 }
 
 .sd-stats {
@@ -1122,7 +1123,7 @@ body:has(.stadium) {
 
 .sd-stats div {
   padding: 0.65rem 0.75rem;
-  background: var(--blue);
+  background: var(--mint);
   border: 2px solid var(--ink);
   border-radius: 12px;
 }
@@ -1157,6 +1158,7 @@ body:has(.stadium) {
   background: #fff;
   border: 2px solid var(--ink);
   border-radius: 14px;
+  filter: grayscale(1);
 }
 
 .sd-club h2 {
@@ -1190,7 +1192,7 @@ body:has(.stadium) {
   width: 13px;
   height: 13px;
   border-radius: 50%;
-  background: var(--yellow);
+  background: var(--green);
   border: 2px solid var(--ink);
 }
 
@@ -1240,9 +1242,9 @@ a.sd-project:hover {
   box-shadow: 0 7px 0 var(--ink);
 }
 
-.sd-project-red { background: var(--red); color: var(--cream); }
-.sd-project-yellow { background: var(--yellow); }
-.sd-project-blue { background: var(--blue); }
+.sd-project-red { background: var(--green); color: var(--cream); }
+.sd-project-yellow { background: var(--ink); color: var(--cream); }
+.sd-project-blue { background: var(--mint); }
 .sd-project-cream { background: #fff; }
 
 .sd-project h3 {
@@ -1311,8 +1313,9 @@ a.sd-project:hover {
   font-weight: 600;
 }
 
-.sd-skill-row:nth-child(1) li { background: var(--yellow); }
-.sd-skill-row:nth-child(2) li { background: var(--blue); }
+.sd-skill-row:nth-child(1) li { background: var(--green); color: var(--cream); }
+.sd-skill-row:nth-child(2) li { background: var(--mint); }
+.sd-skill-row:nth-child(3) li { background: var(--ink); color: var(--cream); }
 
 .sd-card .sd-education {
   margin: 1.25rem 0 0;
@@ -1340,7 +1343,7 @@ a.sd-project:hover {
 }
 
 .sd-socials a:hover {
-  background: var(--yellow);
+  background: var(--mint);
 }
 
 @media (max-width: 819px) {

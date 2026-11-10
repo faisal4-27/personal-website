@@ -5,18 +5,19 @@ const PITCH_W = 68;
 const PITCH_L = 105;
 
 const COLORS = {
-  sky: 0x9fd8ff,
-  grassA: "#3f9b45",
-  grassB: "#378d3e",
-  apron: 0x2f7d38,
-  home: 0xe63b2e,
-  homeShorts: 0xfff4dc,
-  away: 0x23315f,
-  awayShorts: 0x18203f,
-  keeper: 0xffd23f,
+  sky: 0x050806,
+  grassA: "#2f9a48",
+  grassB: "#278a3f",
+  apron: 0x1c6a33,
+  home: 0xf4f4f1,
+  homeShorts: 0x0b0f0c,
+  away: 0x141815,
+  awayShorts: 0x2a2f2b,
+  keeper: 0x1fa64a,
+  keeperAlt: 0x0f5f2a,
   skin: [0xf1c49a, 0xc98e63, 0x8d5a3b, 0xe6b089],
   hair: [0x1d140f, 0x3a2416, 0x0f0f0f],
-  ink: 0x111a14,
+  ink: 0x0b0f0c,
 };
 
 // Featured teammates: one per résumé section. `side` is where the HTML card
@@ -113,7 +114,7 @@ function pitchTexture() {
   return texture;
 }
 
-function labelTexture(text, { bg = "#fff4dc", fg = "#111a14", width = 1024, height = 128, font = 72 } = {}) {
+function labelTexture(text, { bg = "#ffffff", fg = "#0b0f0c", width = 1024, height = 128, font = 72 } = {}) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -211,7 +212,7 @@ function createPlayer({ kit, shorts, number, seed, toon }) {
   });
 
   if (number) {
-    const numberColor = kit === COLORS.home ? "#fff4dc" : "#ffd23f";
+    const numberColor = kit === COLORS.home ? "#0b0f0c" : "#ffffff";
     const plate = new THREE.Mesh(
       new THREE.PlaneGeometry(0.34, 0.34),
       new THREE.MeshBasicMaterial({ map: numberTexture(number, numberColor), transparent: true }),
@@ -267,8 +268,8 @@ function createGoal(z, toon) {
 }
 
 function createStands(scene) {
-  const standMat = new THREE.MeshLambertMaterial({ color: 0x3b4a5c });
-  const crowdColors = [0xe63b2e, 0xfff4dc, 0xffd23f, 0x23315f, 0x9fd8ff, 0xff8fa3, 0xffffff];
+  const standMat = new THREE.MeshLambertMaterial({ color: 0x161a17 });
+  const crowdColors = [0xffffff, 0xd6d6d6, 0x9a9a9a, 0x4a4a4a, 0x2a2a2a, 0x1fa64a, 0x0f5f2a];
   const sides = [
     { axis: "x", dir: 1, length: PITCH_L + 20 },
     { axis: "x", dir: -1, length: PITCH_L + 20 },
@@ -323,8 +324,8 @@ function createStands(scene) {
 
   // Advertising boards ringing the pitch.
   const boardTex = labelTexture("FAISAL ABUOSBEH  ·  SYSTEMS DESIGN  ·  WATERLOO  ·", {
-    bg: "#e63b2e",
-    fg: "#fff4dc",
+    bg: "#0b0f0c",
+    fg: "#ffffff",
     width: 2048,
     height: 128,
     font: 80,
@@ -353,8 +354,8 @@ function createStands(scene) {
   });
 
   // Floodlight towers.
-  const towerMat = new THREE.MeshLambertMaterial({ color: 0x2a3340 });
-  const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff8d6 });
+  const towerMat = new THREE.MeshLambertMaterial({ color: 0x1e221f });
+  const lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(([sx, sz]) => {
     const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.8, 34, 8), towerMat);
     tower.position.set(sx * (PITCH_W / 2 + 26), 17, sz * (PITCH_L / 2 + 22));
@@ -366,22 +367,25 @@ function createStands(scene) {
   });
 }
 
-function createClouds(scene) {
-  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xdff1ff, emissiveIntensity: 0.5 });
-  const clouds = [];
-  for (let i = 0; i < 9; i += 1) {
-    const cloud = new THREE.Group();
-    for (let j = 0; j < 4; j += 1) {
-      const puff = new THREE.Mesh(new THREE.SphereGeometry(4 + Math.random() * 3, 12, 10), mat);
-      puff.position.set(j * 5 - 7, Math.random() * 2, Math.random() * 2);
-      puff.scale.y = 0.6;
-      cloud.add(puff);
-    }
-    cloud.position.set(-120 + Math.random() * 240, 55 + Math.random() * 25, -160 + Math.random() * 120);
-    scene.add(cloud);
-    clouds.push(cloud);
+function createStars(scene) {
+  const count = 900;
+  const positions = new Float32Array(count * 3);
+  for (let i = 0; i < count; i += 1) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.random() * Math.PI * 0.42;
+    const r = 260;
+    positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    positions[i * 3 + 1] = r * Math.cos(phi) + 20;
+    positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
   }
-  return clouds;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  const stars = new THREE.Points(
+    geometry,
+    new THREE.PointsMaterial({ color: 0xffffff, size: 1.1, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.7 }),
+  );
+  scene.add(stars);
+  return stars;
 }
 
 function buildCameraRig(stations) {
@@ -437,13 +441,13 @@ export function createStadium(canvas, { reducedMotion = false } = {}) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(COLORS.sky);
-  scene.fog = new THREE.Fog(COLORS.sky, 70, 190);
+  scene.fog = new THREE.Fog(COLORS.sky, 90, 230);
 
   const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 400);
   const toon = toonGradient();
 
-  scene.add(new THREE.HemisphereLight(0xdff3ff, 0x2f6b34, 1.6));
-  const sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x1c3a24, 1.5));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.6);
   sun.position.set(-30, 60, 25);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -470,7 +474,7 @@ export function createStadium(canvas, { reducedMotion = false } = {}) {
 
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(600, 600),
-    new THREE.MeshLambertMaterial({ color: 0x5f7d55 }),
+    new THREE.MeshLambertMaterial({ color: 0x0a120c }),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.05;
@@ -479,7 +483,7 @@ export function createStadium(canvas, { reducedMotion = false } = {}) {
   scene.add(createGoal(PITCH_L / 2, toon));
   scene.add(createGoal(-PITCH_L / 2, toon));
   createStands(scene);
-  const clouds = createClouds(scene);
+  const stars = createStars(scene);
 
   const rig = buildCameraRig(STATIONS);
   const players = [];
@@ -501,7 +505,7 @@ export function createStadium(canvas, { reducedMotion = false } = {}) {
     // A soft yellow ring marks each teammate who holds a résumé section.
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(0.75, 0.95, 40),
-      new THREE.MeshBasicMaterial({ color: COLORS.keeper, transparent: true, opacity: 0.85 }),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 }),
     );
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(position.x, 0.03, position.z);
@@ -536,7 +540,7 @@ export function createStadium(canvas, { reducedMotion = false } = {}) {
     );
   });
   addPlayer({ kit: COLORS.keeper, shorts: COLORS.ink, number: 1, seed: 3 }, new THREE.Vector3(0, 0, PITCH_L / 2 - 2), new THREE.Vector3(0, 0, 0));
-  addPlayer({ kit: 0x7ed957, shorts: COLORS.ink, number: 1, seed: 5 }, new THREE.Vector3(1.5, 0, -PITCH_L / 2 + 2), new THREE.Vector3(0, 0, 0));
+  addPlayer({ kit: COLORS.keeperAlt, shorts: COLORS.ink, number: 1, seed: 5 }, new THREE.Vector3(1.5, 0, -PITCH_L / 2 + 2), new THREE.Vector3(0, 0, 0));
 
   const kickoffBall = createBall(toon);
   kickoffBall.position.set(0, 0.22, 0);
@@ -611,10 +615,7 @@ export function createStadium(canvas, { reducedMotion = false } = {}) {
       kickoffBall.rotation.y += delta * 0.6;
       strikerBall.position.y = 0.22 + Math.abs(Math.sin(t * 3)) * 0.35;
       strikerBall.rotation.x += delta * 2;
-      clouds.forEach((cloud, i) => {
-        cloud.position.x += delta * (0.6 + i * 0.05);
-        if (cloud.position.x > 140) cloud.position.x = -140;
-      });
+      stars.rotation.y += delta * 0.004;
     }
 
     renderer.render(scene, camera);

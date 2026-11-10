@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import headshot from "@/public/faisal_professional_headshot.jpg";
+import headshot from "@/public/faisal_headshot_card.jpg";
 import { STATIONS } from "@/components/stadium/createStadium";
 
 const NAV = [
