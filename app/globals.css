@@ -537,22 +537,7 @@ a {
   gap: 1.25rem;
 }
 
-.about-photos {
-  display: grid;
-  /* minmax(0,...) lets the tracks shrink below the images' intrinsic width;
-     max-width stops the pair ballooning when the bio spans the full page. */
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  max-width: 28rem;
-  gap: 0.75rem;
-}
 
-.about-photo {
-  width: 100%;
-  height: auto;
-  aspect-ratio: 3 / 4;
-  object-fit: cover;
-  border: 1px solid var(--border);
-}
 
 .about-lead {
   margin: 0;
@@ -1096,23 +1081,6 @@ body:has(.stadium) {
 }
 
 /* About */
-.sd-about {
-  display: grid;
-  grid-template-columns: 1fr 130px;
-  gap: 1.25rem;
-  align-items: start;
-}
-
-.sd-photo {
-  width: 100%;
-  height: auto;
-  aspect-ratio: 3 / 4;
-  object-fit: cover;
-  border: 3px solid var(--ink);
-  border-radius: 16px;
-  transform: rotate(3deg);
-  filter: grayscale(1) contrast(1.05);
-}
 
 .sd-stats {
   display: grid;
@@ -1402,9 +1370,6 @@ a.sd-project:hover {
     box-shadow: 5px 5px 0 var(--ink);
   }
 
-  .sd-about {
-    grid-template-columns: 1fr 88px;
-  }
 
   .sd-projects {
     grid-template-columns: 1fr;

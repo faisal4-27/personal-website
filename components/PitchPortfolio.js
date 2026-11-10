@@ -1,8 +1,6 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import headshot from "@/public/faisal_headshot_card.jpg";
 import { STATIONS } from "@/components/stadium/createStadium";
 
 const NAV = [
@@ -207,16 +205,11 @@ export default function PitchPortfolio() {
 
         <section id="about" className="sd-section">
           <Card station="about" number="10" kicker="Player profile">
-            <div className="sd-about">
-              <div>
-                <h2>I build what I&apos;d <em>actually use.</em></h2>
-                <p>
-                  I&apos;m a Systems Design Engineering student at the University of Waterloo with a strong interest in software engineering and AI. Everything I build starts as something I wanted to exist, not something to fill a portfolio.
-                </p>
-                <p>Off the pitch: soccer, running, movies, and time with friends and family.</p>
-              </div>
-              <Image src={headshot} alt="Faisal Abuosbeh" sizes="160px" className="sd-photo" />
-            </div>
+            <h2>I build what I&apos;d <em>actually use.</em></h2>
+            <p>
+              I&apos;m a Systems Design Engineering student at the University of Waterloo with a strong interest in software engineering and AI. Everything I build starts as something I wanted to exist, not something to fill a portfolio.
+            </p>
+            <p>Off the pitch: soccer, running, movies, and time with friends and family.</p>
             <dl className="sd-stats">
               <div><dt>Club</dt><dd>UWaterloo</dd></div>
               <div><dt>Position</dt><dd>Full stack</dd></div>
