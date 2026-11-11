@@ -501,12 +501,17 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
   const addPlayer = (opts, position, faceTarget) => {
     const player = createPlayer({ ...opts, toon });
     player.position.copy(position);
-    if (faceTarget) player.lookAt(faceTarget.x, 0, faceTarget.z);
+    // Yaw only, applied before pitch, so players can later turn and lean cleanly.
+    player.rotation.order = "YXZ";
+    const baseYaw = faceTarget ? Math.atan2(faceTarget.x - position.x, faceTarget.z - position.z) : 0;
+    player.rotation.y = baseYaw;
+    player.userData.baseYaw = baseYaw;
     scene.add(player);
     players.push(player);
     return player;
   };
 
+  const featuredPlayers = [];
   rig.featured.forEach(({ station, position, camera: cam }, i) => {
     const player = addPlayer(
       { kit: COLORS.home, shorts: COLORS.homeShorts, number: station.number, seed: i },
@@ -522,6 +527,7 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
     ring.position.set(position.x, 0.03, position.z);
     scene.add(ring);
     player.userData.ring = ring;
+    featuredPlayers.push(player);
   });
 
   rig.opponents.forEach((position, i) => {
@@ -550,7 +556,7 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
       new THREE.Vector3(0, 0, home ? -60 : 60),
     );
   });
-  addPlayer({ kit: COLORS.keeper, shorts: COLORS.ink, number: 1, seed: 3 }, new THREE.Vector3(...KEEPER_START), new THREE.Vector3(0, 0, 0));
+  const keeperPlayer = addPlayer({ kit: COLORS.keeper, shorts: COLORS.ink, number: 1, seed: 3 }, new THREE.Vector3(...KEEPER_START), new THREE.Vector3(0, 0, 0));
   addPlayer({ kit: COLORS.keeperAlt, shorts: COLORS.ink, number: 1, seed: 5 }, new THREE.Vector3(1.5, 0, -PITCH_L / 2 + 2), new THREE.Vector3(0, 0, 0));
 
   // One match ball. Its position is a pure function of scroll progress:
@@ -563,13 +569,29 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
     new THREE.Vector3(...KEEPER_START),
     ...rig.featured.map((f) => f.position),
   ];
-  // The ball rests just in front of each holder, on the side it is about to be played.
-  const feet = holders.map((pos, i) => {
-    const next = holders[i + 1] ?? goalTarget;
-    const dir = new THREE.Vector3(next.x - pos.x, 0, next.z - pos.z).normalize();
-    return pos.clone().addScaledVector(dir, 0.55).setY(BALL_R);
-  });
+  const holderPlayers = [keeperPlayer, ...featuredPlayers];
+  const last = holders.length - 1;
+  const towards = (pos, target, dist) => {
+    const dir = new THREE.Vector3(target.x - pos.x, 0, target.z - pos.z).normalize();
+    return pos.clone().addScaledVector(dir, dist).setY(BALL_R);
+  };
+  // Where each holder sets the ball before playing it on.
+  const feet = holders.map((pos, i) => towards(pos, holders[i + 1] ?? goalTarget, 0.55));
+  // Where a pass arrives: in front of the receiver, on the side facing the passer.
+  const receivePoint = holders.map((pos, i) => (i === 0 ? feet[0] : towards(pos, holders[i - 1], 0.6)));
+
+  // Every touch shares one timeline (fractions of the touch's progress window):
+  // wind-up -> STRIKE (ball leaves the boot) -> flight -> ARRIVE -> first touch.
+  const STRIKE = 0.16;
+  const ARRIVE = 0.74;
+  const SETTLE = 0.16;
   const SHOT_START = 0.55; // share of the last section spent on the pass to #9
+  const touches = [];
+  for (let i = 0; i < last - 1; i += 1) touches.push({ from: i, to: i + 1, start: i, end: i + 1 });
+  touches.push({ from: last - 1, to: last, start: last - 1, end: last - 1 + SHOT_START });
+  const shot = { from: last, to: -1, start: last - 1 + SHOT_START, end: last };
+  touches.push(shot);
+
   const ballPos = new THREE.Vector3();
   const lastBallPos = new THREE.Vector3().copy(feet[0]);
   const spinAxis = new THREE.Vector3();
@@ -577,30 +599,76 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
     const c = THREE.MathUtils.clamp(x, 0, 1);
     return c * c * (3 - 2 * c);
   };
-  const flight = (from, to, g, lift, out) => {
-    out.lerpVectors(from, to, g);
-    out.y += Math.sin(Math.PI * g) * lift;
-    return out;
-  };
+  const touchFraction = (touch, progress) =>
+    THREE.MathUtils.clamp((progress - touch.start) / (touch.end - touch.start), 0, 1);
 
   function placeBall(progress) {
-    const last = holders.length - 1;
     if (progress >= last) return ballPos.copy(goalTarget);
-    const i = Math.max(0, Math.floor(progress));
-    const f = progress - i;
-    if (i < last - 1) {
-      // Played a little ahead of the camera so the pass lands before we arrive.
-      const from = feet[i];
-      const to = feet[i + 1];
-      return flight(from, to, smooth(f * 1.3), Math.min(3.2, from.distanceTo(to) * 0.08), ballPos);
+    const touch = touches.find((tc) => progress >= tc.start && progress < tc.end) ?? touches[0];
+    const f = touchFraction(touch, progress);
+    const from = feet[touch.from];
+    if (f < STRIKE) return ballPos.copy(from);
+    const shooting = touch.to < 0;
+    const to = shooting ? goalTarget : receivePoint[touch.to];
+    if (f < ARRIVE) {
+      // Struck hard, slowing slightly as it travels.
+      const g = 1 - Math.pow(1 - (f - STRIKE) / (ARRIVE - STRIKE), 1.35);
+      const lift = shooting ? 0.7 : Math.min(3.2, from.distanceTo(to) * 0.08);
+      ballPos.lerpVectors(from, to, g);
+      ballPos.y += Math.sin(Math.PI * g) * lift;
+      return ballPos;
     }
-    if (f < SHOT_START) {
-      const from = feet[i];
-      const to = feet[i + 1];
-      return flight(from, to, smooth(f / SHOT_START), Math.min(3.2, from.distanceTo(to) * 0.08), ballPos);
-    }
-    const g = smooth((f - SHOT_START) / (1 - SHOT_START));
-    return flight(feet[last], goalTarget, g, 0.9, ballPos);
+    if (shooting) return ballPos.copy(goalTarget);
+    // First touch: the receiver takes it across his body, ready for the next pass.
+    return ballPos.lerpVectors(to, feet[touch.to], smooth((f - ARRIVE) / SETTLE));
+  }
+
+  const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  const yawTo = (pos, target) => Math.atan2(target.x - pos.x, target.z - pos.z);
+
+  // Per-frame pose for players involved in a touch. Values are blended on top of idle.
+  const poses = holderPlayers.map(() => ({ yaw: null, yawWeight: 0, kick: 0, cushion: 0, effort: 0 }));
+
+  function poseTouches(progress) {
+    poses.forEach((pose) => {
+      pose.yawWeight = 0;
+      pose.kick = 0;
+      pose.cushion = 0;
+      pose.effort = 0;
+    });
+    touches.forEach((touch) => {
+      const f = (progress - touch.start) / (touch.end - touch.start);
+      if (f <= 0 || f >= 1.0001) return;
+      const passer = poses[touch.from];
+      const passerPos = holders[touch.from];
+      const target = touch.to < 0 ? goalTarget : holders[touch.to];
+
+      // Passer: square up to the target, wind up, strike, follow through, then relax.
+      const turn = smooth(f / (STRIKE * 0.55)) * (1 - smooth((f - 0.5) / 0.3));
+      if (turn > passer.yawWeight) {
+        passer.yaw = yawTo(passerPos, target);
+        passer.yawWeight = turn;
+      }
+      const windupEnd = STRIKE * 0.62;
+      if (f < windupEnd) passer.kick = 0.95 * smooth(f / windupEnd);
+      else if (f < STRIKE) passer.kick = 0.95 - 2.25 * ((f - windupEnd) / (STRIKE - windupEnd));
+      else passer.kick = -1.3 * (1 - smooth((f - STRIKE) / 0.22));
+      passer.effort = Math.max(passer.effort, Math.sin(Math.PI * THREE.MathUtils.clamp(f / (STRIKE + 0.18), 0, 1)));
+
+      if (touch.to < 0) return;
+      // Receiver: open up to the incoming ball, cushion it with a raised foot, turn back.
+      const receiver = poses[touch.to];
+      const face = smooth((f - (ARRIVE - 0.34)) / 0.14) * (1 - smooth((f - (ARRIVE + 0.06)) / 0.16));
+      if (face > receiver.yawWeight) {
+        receiver.yaw = yawTo(holders[touch.to], passerPos);
+        receiver.yawWeight = face;
+      }
+      const r = (f - (ARRIVE - 0.08)) / 0.22;
+      if (r > 0 && r < 1) {
+        receiver.cushion = Math.sin(Math.PI * r);
+        receiver.effort = Math.max(receiver.effort, receiver.cushion * 0.6);
+      }
+    });
   }
 
   const state = { target: 0, current: 0, mobile: false, running: true };
@@ -660,13 +728,14 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
     }
     ball.position.copy(ballPos);
     lastBallPos.copy(ballPos);
-    const scored = state.current >= STATIONS.length - 1.03;
+    const shotF = touchFraction(shot, state.current);
+    const scored = state.current >= last || shotF >= ARRIVE;
     if (scored !== state.scored) {
       state.scored = scored;
       onGoalChange?.(scored);
     }
     // The net billows outward as the ball hits it.
-    const netHit = smooth((state.current - (STATIONS.length - 1.12)) / 0.12);
+    const netHit = state.current >= last ? 1 : smooth((shotF - ARRIVE) / 0.08);
     awayNet.scale.set(1, 1, 1 + netHit * 0.22);
     awayNet.position.z = Math.sign(awayGoal.position.z) * (1 + netHit * 0.22);
     if (!reducedMotion) camPoint.y += Math.sin(t * 0.8) * 0.05;
@@ -685,6 +754,26 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
       });
       stars.rotation.y += delta * 0.004;
     }
+
+    // Kicks and first touches are scroll-driven, so they also play with reduced motion.
+    poseTouches(state.current);
+    holderPlayers.forEach((player, i) => {
+      const pose = poses[i];
+      const { legs, arms, baseYaw, phase } = player.userData;
+      const idle = reducedMotion ? 0 : Math.sin(t * 2.2 + phase);
+      const yaw = pose.yawWeight > 0 ? baseYaw + wrapAngle(pose.yaw - baseYaw) * pose.yawWeight : baseYaw;
+      player.rotation.y = yaw;
+      // Right leg kicks (positive = back-swing) or lifts forward to cushion.
+      legs[1].rotation.x = pose.kick !== 0 ? pose.kick : -pose.cushion * 0.62 - idle * 0.12;
+      legs[0].rotation.x = (pose.kick !== 0 ? -0.12 * pose.effort : 0.08 * pose.cushion) + idle * 0.12 * (1 - pose.effort);
+      // Arms open for balance; the left arm drives forward against the kicking leg.
+      arms[0].rotation.z = -0.12 - 0.75 * pose.effort;
+      arms[1].rotation.z = 0.12 + 0.45 * pose.effort;
+      arms[0].rotation.x = -0.55 * pose.effort - idle * 0.18 * (1 - pose.effort);
+      arms[1].rotation.x = 0.25 * pose.effort + idle * 0.18 * (1 - pose.effort);
+      // Lean back into the strike, forward over the ball when receiving.
+      player.rotation.x = pose.kick < 0 ? 0.1 * pose.kick * pose.effort : 0.06 * pose.cushion;
+    });
 
     renderer.render(scene, camera);
     requestAnimationFrame(render);
