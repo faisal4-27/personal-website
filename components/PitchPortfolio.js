@@ -120,12 +120,16 @@ export default function PitchPortfolio() {
       let index = 0;
       while (index < tops.length - 1 && y >= tops[index + 1]) index += 1;
       let progress = index;
+      // The action clock (ball and kicks) runs through the whole section, so the kick
+      // plays during the first stretch while the camera is still parked on the passer.
+      let action = index;
       if (index < tops.length - 1) {
         const frac = (y - tops[index]) / (tops[index + 1] - tops[index]);
         const travel = Math.min(1, Math.max(0, (frac - 0.3) / 0.6));
         progress += travel * travel * (3 - 2 * travel);
+        action += Math.min(1, Math.max(0, frac));
       }
-      stadiumRef.current?.setProgress(progress);
+      stadiumRef.current?.setProgress(progress, action);
       setActive(Math.round(progress));
       setMinute(Math.round((progress / (NAV.length - 1)) * 90));
     }

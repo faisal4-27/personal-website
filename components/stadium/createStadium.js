@@ -580,11 +580,16 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
   // Where a pass arrives: in front of the receiver, on the side facing the passer.
   const receivePoint = holders.map((pos, i) => (i === 0 ? feet[0] : towards(pos, holders[i - 1], 0.6)));
 
-  // Every touch shares one timeline (fractions of the touch's progress window):
+  // Every touch shares one timeline (fractions of the touch's window on the action clock).
+  // The camera holds on the passer for the first 30% of a section, so the wind-up and
+  // strike happen in full view; the ball then flies as the camera follows and lands
+  // as the camera reaches the receiver.
   // wind-up -> STRIKE (ball leaves the boot) -> flight -> ARRIVE -> first touch.
-  const STRIKE = 0.16;
-  const ARRIVE = 0.74;
-  const SETTLE = 0.16;
+  const STRIKE = 0.3;
+  const ARRIVE = 0.86;
+  const SETTLE = 0.12;
+  const BACKSWING = 1.15;
+  const THROUGH = -1.45;
   const SHOT_START = 0.55; // share of the last section spent on the pass to #9
   const touches = [];
   for (let i = 0; i < last - 1; i += 1) touches.push({ from: i, to: i + 1, start: i, end: i + 1 });
@@ -649,21 +654,26 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
         passer.yaw = yawTo(passerPos, target);
         passer.yawWeight = turn;
       }
-      const windupEnd = STRIKE * 0.62;
-      if (f < windupEnd) passer.kick = 0.95 * smooth(f / windupEnd);
-      else if (f < STRIKE) passer.kick = 0.95 - 2.25 * ((f - windupEnd) / (STRIKE - windupEnd));
-      else passer.kick = -1.3 * (1 - smooth((f - STRIKE) / 0.22));
-      passer.effort = Math.max(passer.effort, Math.sin(Math.PI * THREE.MathUtils.clamp(f / (STRIKE + 0.18), 0, 1)));
+      // Plant, draw the leg back, then whip it through the ball and hold the follow-through.
+      const windupStart = STRIKE * 0.18;
+      const windupEnd = STRIKE * 0.68;
+      if (f < windupStart) passer.kick = 0;
+      else if (f < windupEnd) passer.kick = BACKSWING * smooth((f - windupStart) / (windupEnd - windupStart));
+      else if (f < STRIKE) {
+        const s = (f - windupEnd) / (STRIKE - windupEnd);
+        passer.kick = BACKSWING + (THROUGH - BACKSWING) * s * s;
+      } else passer.kick = THROUGH * (1 - smooth((f - STRIKE - 0.06) / 0.2));
+      passer.effort = Math.max(passer.effort, Math.sin(Math.PI * THREE.MathUtils.clamp(f / (STRIKE + 0.24), 0, 1)));
 
       if (touch.to < 0) return;
       // Receiver: open up to the incoming ball, cushion it with a raised foot, turn back.
       const receiver = poses[touch.to];
-      const face = smooth((f - (ARRIVE - 0.34)) / 0.14) * (1 - smooth((f - (ARRIVE + 0.06)) / 0.16));
+      const face = smooth((f - (ARRIVE - 0.3)) / 0.14) * (1 - smooth((f - (ARRIVE + 0.06)) / 0.08));
       if (face > receiver.yawWeight) {
         receiver.yaw = yawTo(holders[touch.to], passerPos);
         receiver.yawWeight = face;
       }
-      const r = (f - (ARRIVE - 0.08)) / 0.22;
+      const r = (f - (ARRIVE - 0.1)) / 0.24;
       if (r > 0 && r < 1) {
         receiver.cushion = Math.sin(Math.PI * r);
         receiver.effort = Math.max(receiver.effort, receiver.cushion * 0.6);
@@ -671,7 +681,8 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
     });
   }
 
-  const state = { target: 0, current: 0, mobile: false, running: true };
+  // `current` drives the camera; `action` drives the ball and the players' touches.
+  const state = { target: 0, current: 0, actionTarget: 0, action: 0, mobile: false, running: true };
   const lookPoint = new THREE.Vector3();
   const camPoint = new THREE.Vector3();
   const forward = new THREE.Vector3();
@@ -714,13 +725,17 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
     state.current = reducedMotion
       ? state.target
       : THREE.MathUtils.damp(state.current, state.target, 3.2, delta);
+    // Damped too, so a single wheel notch still plays out as a smooth kick.
+    state.action = reducedMotion
+      ? state.actionTarget
+      : THREE.MathUtils.damp(state.action, state.actionTarget, 4, delta);
 
     const u = THREE.MathUtils.clamp(state.current / (STATIONS.length - 1), 0, 1);
     rig.camCurve.getPoint(u, camPoint);
     rig.lookCurve.getPoint(u, lookPoint);
     frameShift(state.current);
 
-    placeBall(state.current);
+    placeBall(state.action);
     const moved = ballPos.distanceTo(lastBallPos);
     if (moved > 1e-4) {
       spinAxis.subVectors(ballPos, lastBallPos).setY(0).cross(up).normalize().negate();
@@ -728,14 +743,14 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
     }
     ball.position.copy(ballPos);
     lastBallPos.copy(ballPos);
-    const shotF = touchFraction(shot, state.current);
-    const scored = state.current >= last || shotF >= ARRIVE;
+    const shotF = touchFraction(shot, state.action);
+    const scored = state.action >= last || shotF >= ARRIVE;
     if (scored !== state.scored) {
       state.scored = scored;
       onGoalChange?.(scored);
     }
     // The net billows outward as the ball hits it.
-    const netHit = state.current >= last ? 1 : smooth((shotF - ARRIVE) / 0.08);
+    const netHit = state.action >= last ? 1 : smooth((shotF - ARRIVE) / 0.08);
     awayNet.scale.set(1, 1, 1 + netHit * 0.22);
     awayNet.position.z = Math.sign(awayGoal.position.z) * (1 + netHit * 0.22);
     if (!reducedMotion) camPoint.y += Math.sin(t * 0.8) * 0.05;
@@ -756,7 +771,7 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
     }
 
     // Kicks and first touches are scroll-driven, so they also play with reduced motion.
-    poseTouches(state.current);
+    poseTouches(state.action);
     holderPlayers.forEach((player, i) => {
       const pose = poses[i];
       const { legs, arms, baseYaw, phase } = player.userData;
@@ -764,7 +779,7 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
       const yaw = pose.yawWeight > 0 ? baseYaw + wrapAngle(pose.yaw - baseYaw) * pose.yawWeight : baseYaw;
       player.rotation.y = yaw;
       // Right leg kicks (positive = back-swing) or lifts forward to cushion.
-      legs[1].rotation.x = pose.kick !== 0 ? pose.kick : -pose.cushion * 0.62 - idle * 0.12;
+      legs[1].rotation.x = pose.kick !== 0 ? pose.kick : -pose.cushion * 0.8 - idle * 0.12;
       legs[0].rotation.x = (pose.kick !== 0 ? -0.12 * pose.effort : 0.08 * pose.cushion) + idle * 0.12 * (1 - pose.effort);
       // Arms open for balance; the left arm drives forward against the kicking leg.
       arms[0].rotation.z = -0.12 - 0.75 * pose.effort;
@@ -784,12 +799,15 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
   requestAnimationFrame(render);
 
   return {
-    setProgress(value) {
+    setProgress(value, action = value) {
       state.target = value;
+      state.actionTarget = action;
     },
     jumpTo(value) {
       state.target = value;
       state.current = value;
+      state.actionTarget = value;
+      state.action = value;
     },
     dispose() {
       state.running = false;
