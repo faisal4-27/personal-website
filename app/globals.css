@@ -880,6 +880,32 @@ body:has(.stadium) {
   opacity: 0.5;
 }
 
+.sd-goal {
+  display: none;
+  padding: 0.15rem 0.5rem;
+  border-radius: 6px;
+  background: var(--cream);
+  color: var(--ink);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+}
+
+.sd-scoreboard.is-goal .sd-goal {
+  display: inline-block;
+  animation: sd-goal-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+@keyframes sd-goal-pop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
 .sd-minute {
   margin-left: 0.3rem;
   padding: 0.15rem 0.45rem;
@@ -1395,5 +1421,11 @@ a.sd-project:hover {
   .sd-project,
   .sd-resume {
     transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sd-scoreboard.is-goal .sd-goal {
+    animation: none;
   }
 }

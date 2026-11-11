@@ -87,6 +87,7 @@ export default function PitchPortfolio() {
   const stadiumRef = useRef(null);
   const [active, setActive] = useState(0);
   const [minute, setMinute] = useState(0);
+  const [scored, setScored] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
 
   useEffect(() => {
@@ -101,7 +102,10 @@ export default function PitchPortfolio() {
     Promise.all([import("@/components/stadium/createStadium"), fontsReady])
       .then(([{ createStadium }]) => {
         if (disposed || !canvasRef.current) return;
-        stadiumRef.current = createStadium(canvasRef.current, { reducedMotion });
+        stadiumRef.current = createStadium(canvasRef.current, {
+          reducedMotion,
+          onGoalChange: setScored,
+        });
         onScroll();
       })
       .catch(() => setWebglFailed(true));
@@ -178,13 +182,14 @@ export default function PitchPortfolio() {
         </a>
       </header>
 
-      <div className="sd-scoreboard" aria-hidden="true">
+      <div className={`sd-scoreboard${scored ? " is-goal" : ""}`} aria-hidden="true">
         <span className="sd-team sd-team-home">FAI</span>
-        <strong>{active}</strong>
+        <strong>{scored ? 1 : 0}</strong>
         <span className="sd-dash">–</span>
         <strong>0</strong>
         <span className="sd-team">OPP</span>
         <span className="sd-minute">{minute}&apos;</span>
+        <span className="sd-goal">Goal!</span>
       </div>
 
       <main className="sd-sections">
@@ -200,7 +205,7 @@ export default function PitchPortfolio() {
           <a className="sd-button" href="#about" onClick={(e) => goTo(e, "about")}>
             Kick off <Arrow />
           </a>
-          <p className="sd-hint">Scroll to weave through the lineup</p>
+          <p className="sd-hint">Scroll to follow the ball up the pitch</p>
         </section>
 
         <section id="about" className="sd-section">

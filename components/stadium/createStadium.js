@@ -23,13 +23,20 @@ const COLORS = {
 // Featured teammates: one per résumé section. `side` is where the HTML card
 // sits on desktop; the camera frames the player on the opposite side.
 export const STATIONS = [
-  { id: "kickoff", camera: [0, 17, 70], look: [0, 0, 12] },
+  { id: "kickoff", camera: [0, 17, 70], look: [0, 0, 20] },
   { id: "about", player: [-7, 0, 32], number: 10, offset: [5.2, 2.1, 6.4], side: "left" },
   { id: "experience", player: [9, 0, 11], number: 8, offset: [-5.2, 2.1, 6.4], side: "right" },
   { id: "projects", player: [-8, 0, -10], number: 7, offset: [5.2, 2.2, 6.6], side: "left" },
   { id: "skills", player: [8, 0, -28], number: 4, offset: [-5.2, 2.1, 6.4], side: "right" },
-  { id: "contact", player: [-1, 0, -42], number: 9, offset: [4.6, 2.4, 7.4], side: "left", ball: true },
+  // Camera lines up behind #9 and aims between him and the net so the shot stays in frame.
+  { id: "contact", player: [3, 0, -40], number: 9, offset: [1.5, 2.6, 8.5], side: "left", look: [-0.5, 1.2, -46] },
 ];
+
+// The goalkeeper starts with the ball at the edge of the six-yard box.
+const KEEPER_START = [4, 0, 47.5];
+
+// Where the final shot ends up: low in the far corner, past the keeper.
+const GOAL_TARGET = [-2.7, 1.1, -PITCH_L / 2 - 1.3];
 
 function toonGradient() {
   const data = new Uint8Array([90, 170, 255]);
@@ -261,8 +268,10 @@ function createGoal(z, toon) {
     new THREE.BoxGeometry(7.32, 2.44, 2, 18, 7, 5),
     new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.5 }),
   );
-  net.position.set(0, 1.22, -Math.sign(z));
+  // The net sits behind the goal line, away from the pitch.
+  net.position.set(0, 1.22, Math.sign(z));
   group.add(net);
+  group.userData.net = net;
   group.position.set(0, 0, z);
   return group;
 }
@@ -402,7 +411,7 @@ function buildCameraRig(stations) {
     const p = new THREE.Vector3(...station.player);
     const cam = p.clone().add(new THREE.Vector3(...station.offset));
     cams.push(cam);
-    looks.push(p.clone().add(new THREE.Vector3(0, 1.15, 0)));
+    looks.push(station.look ? new THREE.Vector3(...station.look) : p.clone().add(new THREE.Vector3(0, 1.15, 0)));
     featured.push({ station, position: p, camera: cam });
   });
 
@@ -432,7 +441,7 @@ function buildCameraRig(stations) {
   };
 }
 
-export function createStadium(canvas, { reducedMotion = false } = {}) {
+export function createStadium(canvas, { reducedMotion = false, onGoalChange } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -481,7 +490,9 @@ export function createStadium(canvas, { reducedMotion = false } = {}) {
   scene.add(ground);
 
   scene.add(createGoal(PITCH_L / 2, toon));
-  scene.add(createGoal(-PITCH_L / 2, toon));
+  const awayGoal = createGoal(-PITCH_L / 2, toon);
+  scene.add(awayGoal);
+  const awayNet = awayGoal.userData.net;
   createStands(scene);
   const stars = createStars(scene);
 
@@ -539,16 +550,58 @@ export function createStadium(canvas, { reducedMotion = false } = {}) {
       new THREE.Vector3(0, 0, home ? -60 : 60),
     );
   });
-  addPlayer({ kit: COLORS.keeper, shorts: COLORS.ink, number: 1, seed: 3 }, new THREE.Vector3(0, 0, PITCH_L / 2 - 2), new THREE.Vector3(0, 0, 0));
+  addPlayer({ kit: COLORS.keeper, shorts: COLORS.ink, number: 1, seed: 3 }, new THREE.Vector3(...KEEPER_START), new THREE.Vector3(0, 0, 0));
   addPlayer({ kit: COLORS.keeperAlt, shorts: COLORS.ink, number: 1, seed: 5 }, new THREE.Vector3(1.5, 0, -PITCH_L / 2 + 2), new THREE.Vector3(0, 0, 0));
 
-  const kickoffBall = createBall(toon);
-  kickoffBall.position.set(0, 0.22, 0);
-  scene.add(kickoffBall);
-  const strikerBall = createBall(toon);
-  const striker = rig.featured.find((f) => f.station.ball);
-  strikerBall.position.set(striker.position.x + 0.5, 0.22, striker.position.z - 0.6);
-  scene.add(strikerBall);
+  // One match ball. Its position is a pure function of scroll progress:
+  // keeper (0) -> #10 (1) -> #8 (2) -> #7 (3) -> #4 (4) -> #9, who shoots (5).
+  const ball = createBall(toon);
+  scene.add(ball);
+  const BALL_R = 0.22;
+  const goalTarget = new THREE.Vector3(...GOAL_TARGET);
+  const holders = [
+    new THREE.Vector3(...KEEPER_START),
+    ...rig.featured.map((f) => f.position),
+  ];
+  // The ball rests just in front of each holder, on the side it is about to be played.
+  const feet = holders.map((pos, i) => {
+    const next = holders[i + 1] ?? goalTarget;
+    const dir = new THREE.Vector3(next.x - pos.x, 0, next.z - pos.z).normalize();
+    return pos.clone().addScaledVector(dir, 0.55).setY(BALL_R);
+  });
+  const SHOT_START = 0.55; // share of the last section spent on the pass to #9
+  const ballPos = new THREE.Vector3();
+  const lastBallPos = new THREE.Vector3().copy(feet[0]);
+  const spinAxis = new THREE.Vector3();
+  const smooth = (x) => {
+    const c = THREE.MathUtils.clamp(x, 0, 1);
+    return c * c * (3 - 2 * c);
+  };
+  const flight = (from, to, g, lift, out) => {
+    out.lerpVectors(from, to, g);
+    out.y += Math.sin(Math.PI * g) * lift;
+    return out;
+  };
+
+  function placeBall(progress) {
+    const last = holders.length - 1;
+    if (progress >= last) return ballPos.copy(goalTarget);
+    const i = Math.max(0, Math.floor(progress));
+    const f = progress - i;
+    if (i < last - 1) {
+      // Played a little ahead of the camera so the pass lands before we arrive.
+      const from = feet[i];
+      const to = feet[i + 1];
+      return flight(from, to, smooth(f * 1.3), Math.min(3.2, from.distanceTo(to) * 0.08), ballPos);
+    }
+    if (f < SHOT_START) {
+      const from = feet[i];
+      const to = feet[i + 1];
+      return flight(from, to, smooth(f / SHOT_START), Math.min(3.2, from.distanceTo(to) * 0.08), ballPos);
+    }
+    const g = smooth((f - SHOT_START) / (1 - SHOT_START));
+    return flight(feet[last], goalTarget, g, 0.9, ballPos);
+  }
 
   const state = { target: 0, current: 0, mobile: false, running: true };
   const lookPoint = new THREE.Vector3();
@@ -598,6 +651,24 @@ export function createStadium(canvas, { reducedMotion = false } = {}) {
     rig.camCurve.getPoint(u, camPoint);
     rig.lookCurve.getPoint(u, lookPoint);
     frameShift(state.current);
+
+    placeBall(state.current);
+    const moved = ballPos.distanceTo(lastBallPos);
+    if (moved > 1e-4) {
+      spinAxis.subVectors(ballPos, lastBallPos).setY(0).cross(up).normalize().negate();
+      if (spinAxis.lengthSq() > 0) ball.rotateOnWorldAxis(spinAxis, moved / BALL_R);
+    }
+    ball.position.copy(ballPos);
+    lastBallPos.copy(ballPos);
+    const scored = state.current >= STATIONS.length - 1.03;
+    if (scored !== state.scored) {
+      state.scored = scored;
+      onGoalChange?.(scored);
+    }
+    // The net billows outward as the ball hits it.
+    const netHit = smooth((state.current - (STATIONS.length - 1.12)) / 0.12);
+    awayNet.scale.set(1, 1, 1 + netHit * 0.22);
+    awayNet.position.z = Math.sign(awayGoal.position.z) * (1 + netHit * 0.22);
     if (!reducedMotion) camPoint.y += Math.sin(t * 0.8) * 0.05;
     camera.position.copy(camPoint);
     camera.lookAt(lookPoint);
@@ -612,9 +683,6 @@ export function createStadium(canvas, { reducedMotion = false } = {}) {
         arms[1].rotation.x = sway * 0.18;
         if (ring) ring.scale.setScalar(1 + Math.sin(t * 3 + phase) * 0.06);
       });
-      kickoffBall.rotation.y += delta * 0.6;
-      strikerBall.position.y = 0.22 + Math.abs(Math.sin(t * 3)) * 0.35;
-      strikerBall.rotation.x += delta * 2;
       stars.rotation.y += delta * 0.004;
     }
 
