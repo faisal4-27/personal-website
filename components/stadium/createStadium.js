@@ -699,7 +699,16 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
   }
 
   // `current` drives the camera; `action` drives the ball and the players' touches.
-  const state = { target: 0, current: 0, actionTarget: 0, action: 0, longPass: null, mobile: false, running: true };
+  const state = {
+    target: 0,
+    current: 0,
+    actionTarget: 0,
+    action: 0,
+    longPass: null,
+    shortcutTarget: null,
+    mobile: false,
+    running: true,
+  };
   const lookPoint = new THREE.Vector3();
   const camPoint = new THREE.Vector3();
   const forward = new THREE.Vector3();
@@ -837,10 +846,21 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
 
   return {
     setProgress(value, action = value) {
+      if (state.shortcutTarget !== null) {
+        if (Math.abs(value - state.shortcutTarget) < 0.02) {
+          state.shortcutTarget = null;
+        } else {
+          // Browser smooth scrolling reports every skipped section. Keep those
+          // intermediate values from putting the camera back on the weave.
+          state.target = state.shortcutTarget;
+          return;
+        }
+      }
       state.target = value;
       state.actionTarget = action;
     },
     jumpTo(value) {
+      state.shortcutTarget = null;
       state.target = value;
       state.current = value;
       state.actionTarget = value;
@@ -848,6 +868,9 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
     },
     longPass(from, to) {
       if (from === to || from < 0 || to < 0 || from > last || to > last) return;
+      state.shortcutTarget = to;
+      state.target = to;
+      state.actionTarget = to;
       state.longPass = {
         from,
         to,
