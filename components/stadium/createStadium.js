@@ -435,6 +435,7 @@ function buildCameraRig(stations) {
   return {
     camCurve: new THREE.CatmullRomCurve3(camPoints, false, "centripetal"),
     lookCurve: new THREE.CatmullRomCurve3(lookPoints, false, "centripetal"),
+    cameras: cams,
     pointCount: camPoints.length,
     featured,
     opponents,
@@ -751,6 +752,7 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
         const destination = state.longPass.to;
         // Arriving at #9 leaves enough action clock for his shot to play normally.
         state.action = destination === last ? shot.start : destination;
+        state.current = destination;
         state.longPass = null;
       }
     }
@@ -758,10 +760,19 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
     const u = THREE.MathUtils.clamp(state.current / (STATIONS.length - 1), 0, 1);
     rig.camCurve.getPoint(u, camPoint);
     rig.lookCurve.getPoint(u, lookPoint);
-    frameShift(state.current);
+    if (!state.longPass) frameShift(state.current);
 
     if (state.longPass) placeLongPass(state.longPass);
     else placeBall(state.action);
+    if (state.longPass) {
+      // Shortcut passes bypass the weaving scroll route. The camera travels
+      // directly to the receiver and keeps the airborne ball in frame.
+      const travel = smooth((state.longPass.f - STRIKE * 0.25) / (ARRIVE - STRIKE * 0.25));
+      camPoint.lerpVectors(state.longPass.cameraStart, rig.cameras[state.longPass.to], travel);
+      camPoint.y += Math.sin(Math.PI * travel) * 1.5;
+      lookPoint.copy(ballPos);
+      lookPoint.y += 0.25;
+    }
     const moved = ballPos.distanceTo(lastBallPos);
     if (moved > 1e-4) {
       spinAxis.subVectors(ballPos, lastBallPos).setY(0).cross(up).normalize().negate();
@@ -841,6 +852,7 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
         from,
         to,
         f: 0,
+        cameraStart: camera.position.clone(),
         startedAt: performance.now(),
         duration: 1500,
       };
