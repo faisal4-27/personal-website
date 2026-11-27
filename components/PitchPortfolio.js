@@ -149,6 +149,10 @@ export default function PitchPortfolio() {
   function goTo(event, id) {
     event.preventDefault();
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const target = NAV.findIndex((item) => item.id === id);
+    if (!reduced && target >= 0 && Math.abs(target - active) > 1) {
+      stadiumRef.current?.longPass(active, target);
+    }
     document.getElementById(id)?.scrollIntoView({ behavior: reduced ? "auto" : "smooth" });
     history.replaceState(null, "", `#${id}`);
   }

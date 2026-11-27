@@ -628,6 +628,20 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
     return ballPos.lerpVectors(to, feet[touch.to], smooth((f - ARRIVE) / SETTLE));
   }
 
+  function placeLongPass(pass) {
+    const from = feet[pass.from];
+    const receive = towards(holders[pass.to], holders[pass.from], 0.6);
+    if (pass.f < STRIKE) return ballPos.copy(from);
+    if (pass.f < ARRIVE) {
+      const g = 1 - Math.pow(1 - (pass.f - STRIKE) / (ARRIVE - STRIKE), 1.2);
+      const lift = Math.min(8, Math.max(4.5, from.distanceTo(receive) * 0.16));
+      ballPos.lerpVectors(from, receive, g);
+      ballPos.y += Math.sin(Math.PI * g) * lift;
+      return ballPos;
+    }
+    return ballPos.lerpVectors(receive, feet[pass.to], smooth((pass.f - ARRIVE) / SETTLE));
+  }
+
   const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   const yawTo = (pos, target) => Math.atan2(target.x - pos.x, target.z - pos.z);
 
@@ -641,8 +655,10 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
       pose.cushion = 0;
       pose.effort = 0;
     });
-    touches.forEach((touch) => {
-      const f = (progress - touch.start) / (touch.end - touch.start);
+    const activeTouches = state.longPass
+      ? [{ touch: state.longPass, f: state.longPass.f }]
+      : touches.map((touch) => ({ touch, f: (progress - touch.start) / (touch.end - touch.start) }));
+    activeTouches.forEach(({ touch, f }) => {
       if (f <= 0 || f >= 1.0001) return;
       const passer = poses[touch.from];
       const passerPos = holders[touch.from];
@@ -682,7 +698,7 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
   }
 
   // `current` drives the camera; `action` drives the ball and the players' touches.
-  const state = { target: 0, current: 0, actionTarget: 0, action: 0, mobile: false, running: true };
+  const state = { target: 0, current: 0, actionTarget: 0, action: 0, longPass: null, mobile: false, running: true };
   const lookPoint = new THREE.Vector3();
   const camPoint = new THREE.Vector3();
   const forward = new THREE.Vector3();
@@ -729,13 +745,23 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
     state.action = reducedMotion
       ? state.actionTarget
       : THREE.MathUtils.damp(state.action, state.actionTarget, 4, delta);
+    if (state.longPass) {
+      state.longPass.f = THREE.MathUtils.clamp((performance.now() - state.longPass.startedAt) / state.longPass.duration, 0, 1);
+      if (state.longPass.f >= 1) {
+        const destination = state.longPass.to;
+        // Arriving at #9 leaves enough action clock for his shot to play normally.
+        state.action = destination === last ? shot.start : destination;
+        state.longPass = null;
+      }
+    }
 
     const u = THREE.MathUtils.clamp(state.current / (STATIONS.length - 1), 0, 1);
     rig.camCurve.getPoint(u, camPoint);
     rig.lookCurve.getPoint(u, lookPoint);
     frameShift(state.current);
 
-    placeBall(state.action);
+    if (state.longPass) placeLongPass(state.longPass);
+    else placeBall(state.action);
     const moved = ballPos.distanceTo(lastBallPos);
     if (moved > 1e-4) {
       spinAxis.subVectors(ballPos, lastBallPos).setY(0).cross(up).normalize().negate();
@@ -744,7 +770,7 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
     ball.position.copy(ballPos);
     lastBallPos.copy(ballPos);
     const shotF = touchFraction(shot, state.action);
-    const scored = state.action >= last || shotF >= ARRIVE;
+    const scored = !state.longPass && (state.action >= last || shotF >= ARRIVE);
     if (scored !== state.scored) {
       state.scored = scored;
       onGoalChange?.(scored);
@@ -808,6 +834,16 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
       state.current = value;
       state.actionTarget = value;
       state.action = value;
+    },
+    longPass(from, to) {
+      if (from === to || from < 0 || to < 0 || from > last || to > last) return;
+      state.longPass = {
+        from,
+        to,
+        f: 0,
+        startedAt: performance.now(),
+        duration: 1500,
+      };
     },
     dispose() {
       state.running = false;
