@@ -711,8 +711,6 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
   };
   const lookPoint = new THREE.Vector3();
   const camPoint = new THREE.Vector3();
-  const passCamPoint = new THREE.Vector3();
-  const passReceiver = new THREE.Vector3();
   const forward = new THREE.Vector3();
   const right = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
@@ -776,20 +774,14 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
     if (state.longPass) placeLongPass(state.longPass);
     else placeBall(state.action);
     if (state.longPass) {
-      // Pull up beside the passing lane so the ball and its destination share
-      // the frame, track the flight, then descend into the receiver's close-up.
-      const pullUp = smooth((state.longPass.f - 0.04) / 0.28);
+      // Establish the entire passing lane and let the ball travel across the
+      // frame. Only after it arrives do we cut in toward the receiver.
+      const pullUp = smooth((state.longPass.f - 0.02) / 0.22);
       const zoomIn = smooth((state.longPass.f - (ARRIVE - 0.1)) / (1 - (ARRIVE - 0.1)));
-      passCamPoint
-        .copy(ballPos)
-        .addScaledVector(state.longPass.side, state.longPass.sideDistance)
-        .setY(state.longPass.overviewHeight);
-      camPoint.lerpVectors(state.longPass.cameraStart, passCamPoint, pullUp);
+      camPoint.lerpVectors(state.longPass.cameraStart, state.longPass.overviewPoint, pullUp);
       camPoint.lerp(rig.cameras[state.longPass.to], zoomIn);
-
-      passReceiver.copy(holders[state.longPass.to]).setY(1.2);
-      const receiverWeight = 0.3 + smooth((state.longPass.f - 0.48) / 0.38) * 0.55;
-      lookPoint.lerpVectors(ballPos, passReceiver, receiverWeight);
+      lookPoint.lerpVectors(state.longPass.sourceLook, state.longPass.overviewLook, pullUp);
+      lookPoint.lerp(state.longPass.receiverLook, zoomIn);
     }
     const moved = ballPos.distanceTo(lastBallPos);
     if (moved > 1e-4) {
@@ -881,6 +873,11 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
       const distance = route.length();
       const side = new THREE.Vector3(-route.z, 0, route.x).normalize();
       if (side.dot(camera.position.clone().sub(holders[from])) < 0) side.negate();
+      const overviewLook = holders[from].clone().lerp(holders[to], 0.5).setY(1.2);
+      const overviewPoint = overviewLook
+        .clone()
+        .addScaledVector(side, THREE.MathUtils.clamp(distance * 0.55, 14, 38))
+        .setY(THREE.MathUtils.clamp(distance * 0.38, 11, 26));
       state.shortcutTarget = to;
       state.target = to;
       state.actionTarget = to;
@@ -889,11 +886,12 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange } = 
         to,
         f: 0,
         cameraStart: camera.position.clone(),
-        side,
-        sideDistance: THREE.MathUtils.clamp(distance * 0.24, 8, 14),
-        overviewHeight: THREE.MathUtils.clamp(distance * 0.2, 8, 13),
+        sourceLook: holders[from].clone().setY(1.2),
+        receiverLook: holders[to].clone().setY(1.2),
+        overviewPoint,
+        overviewLook,
         startedAt: performance.now(),
-        duration: 1800,
+        duration: THREE.MathUtils.clamp(1400 + distance * 10, 1700, 2300),
       };
     },
     dispose() {
