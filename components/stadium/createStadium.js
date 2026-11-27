@@ -401,6 +401,8 @@ function buildCameraRig(stations) {
   const cams = [];
   const looks = [];
   const featured = [];
+  // Who holds the ball at each station (the keeper at kickoff).
+  const subjects = stations.map((s) => new THREE.Vector3(...(s.player ?? KEEPER_START)));
 
   stations.forEach((station) => {
     if (!station.player) {
@@ -415,7 +417,9 @@ function buildCameraRig(stations) {
     featured.push({ station, position: p, camera: cam });
   });
 
-  // Weave: between stations the camera swings low around an opposing player.
+  // Between stations the camera pulls up and out to a broadcast-style overview of
+  // the passing lane (same framing as the long-pass shortcut), so both passer and
+  // receiver stay readable, then settles back in behind the receiver.
   const camPoints = [];
   const lookPoints = [];
   const opponents = [];
@@ -423,12 +427,28 @@ function buildCameraRig(stations) {
     camPoints.push(cams[i]);
     lookPoints.push(looks[i]);
     if (i === cams.length - 1) break;
+    const from = subjects[i];
+    const to = subjects[i + 1];
+    const route = to.clone().sub(from).setY(0);
+    const distance = route.length();
+    const laneMid = from.clone().lerp(to, 0.5).setY(1.2);
+    const side = new THREE.Vector3(-route.z, 0, route.x).normalize();
+    const camSide = cams[i].clone().add(cams[i + 1]).multiplyScalar(0.5).sub(laneMid);
+    if (side.dot(camSide) < 0) side.negate();
+    // Lean the overview back toward the attacking direction's rear so it reads as
+    // a raised behind-the-play view rather than a hard cut to the touchline.
+    side.add(new THREE.Vector3(0, 0, 0.6)).normalize();
+    const overview = laneMid
+      .clone()
+      .addScaledVector(side, THREE.MathUtils.clamp(distance * 0.6, 14, 30))
+      .setY(THREE.MathUtils.clamp(distance * 0.42, 10, 20));
+    camPoints.push(overview);
+    lookPoints.push(laneMid);
+
+    // Opponents stay where the old low weave placed them so the pitch layout is unchanged.
     const swing = i % 2 === 0 ? -1 : 1;
     const mid = cams[i].clone().lerp(cams[i + 1], 0.5);
-    mid.y = Math.min(mid.y, 2.6);
     mid.x += swing * 3.2;
-    camPoints.push(mid);
-    lookPoints.push(looks[i + 1].clone());
     opponents.push(new THREE.Vector3(mid.x - swing * 2.2, 0, mid.z - 1.5));
   }
 
