@@ -1701,11 +1701,47 @@ body:has(.stadium) {
   }
 }
 
-@media (max-width: 420px) {
-  .sd-resume,
-  .sd-quick {
-    display: none;
+/* Phones held upright: the bar splits into two rows (logo, shortcuts and résumé
+   on top, the section links full width beneath) so every link fits. */
+@media (max-width: 640px) {
+  .sd-nav {
+    flex-wrap: wrap;
+    row-gap: 0.2rem;
   }
+
+  .sd-quick {
+    margin-left: auto;
+  }
+
+  .sd-nav nav {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: space-between;
+  }
+
+  .sd-nav nav a,
+  .sd-nav nav .sd-nav-toggle {
+    padding: 0.45rem 0.5rem;
+  }
+
+  .sd-hero {
+    padding-top: 8.5rem;
+  }
+}
+
+@media (max-width: 359px) {
+  .sd-nav nav a,
+  .sd-nav nav .sd-nav-toggle {
+    padding: 0.4rem 0.3rem;
+    font-size: 0.76rem;
+  }
+
+  .sd-nav nav .sd-nav-toggle {
+    gap: 0.2rem;
+  }
+}
+
+@media (max-width: 420px) {
 
   .sd-stats {
     grid-template-columns: 1fr;

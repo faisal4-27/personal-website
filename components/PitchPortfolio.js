@@ -205,7 +205,9 @@ export default function PitchPortfolio() {
         if (mobile) {
           // Below the player, who the camera keeps in the top half of the screen.
           left = (W - w) / 2;
-          top = clamp(st.feetY + 12, 84, H - h - 12);
+          // Never under the top bar, which is two rows tall on phones.
+          const barBottom = headerRef.current?.getBoundingClientRect().bottom ?? 72;
+          top = clamp(st.feetY + 12, barBottom + 12, H - h - 12);
         } else {
           const gap = 84;
           // Kept on screen while it fades out as the camera swings away.
