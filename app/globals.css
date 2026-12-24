@@ -947,6 +947,41 @@ body:has(.stadium) {
   transform: translateY(-2px);
 }
 
+/* GitHub / LinkedIn / email shortcuts beside the résumé. */
+.sd-quick {
+  flex-shrink: 0;
+  display: flex;
+  gap: 0.3rem;
+}
+
+.sd-quick-link {
+  display: inline-grid;
+  place-items: center;
+  width: 2.35rem;
+  height: 2.35rem;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  transition: transform 0.15s ease, background 0.2s ease, color 0.2s ease;
+}
+
+.sd-quick-link:hover {
+  transform: translateY(-2px);
+  background: var(--ink);
+  color: var(--cream);
+}
+
+.sd-quick-link svg {
+  width: 1.05rem;
+  height: 1.05rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* Match clock */
 .sd-scoreboard {
   position: fixed;
@@ -1158,10 +1193,11 @@ body:has(.stadium) {
   height: 140svh;
 }
 
-/* #9's section also holds his shot and the big-screen reveal. */
+/* The shot plays through the skills section; the celebration and big-screen
+   reveal then run on their own clock, so this only needs a short landing. */
 .sd-stop-final {
-  height: 200vh;
-  height: 200svh;
+  height: 120vh;
+  height: 120svh;
 }
 
 .sd-tag {
@@ -1175,6 +1211,44 @@ body:has(.stadium) {
 
 .sd-tag-wide {
   width: min(470px, calc(100vw - 24px));
+}
+
+.sd-tag-compact {
+  width: min(350px, calc(100vw - 24px));
+}
+
+.sd-tag-compact .sd-skills {
+  gap: 0.65rem;
+}
+
+.sd-tag-compact .sd-skill-row ul {
+  gap: 0.3rem;
+}
+
+.sd-tag-compact .sd-skill-row li {
+  padding: 0.22rem 0.6rem;
+  font-size: 0.76rem;
+}
+
+/* A quick dip to black that hides a jump (leaving the celebration). */
+.sd-cut {
+  position: fixed;
+  inset: 0;
+  /* Over the pitch graphics and big screen, under the nav and scoreboard. */
+  z-index: 15;
+  background: #050806;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sd-cut.is-cutting {
+  animation: sd-cut 460ms ease-in-out;
+}
+
+@keyframes sd-cut {
+  0% { opacity: 0; }
+  40%, 55% { opacity: 1; }
+  100% { opacity: 0; }
 }
 
 .sd-tag-head {
@@ -1552,6 +1626,20 @@ body:has(.stadium) {
     font-size: 0.82rem;
   }
 
+  .sd-quick {
+    gap: 0.2rem;
+  }
+
+  .sd-quick-link {
+    width: 2rem;
+    height: 2rem;
+  }
+
+  .sd-quick-link svg {
+    width: 0.9rem;
+    height: 0.9rem;
+  }
+
   .sd-label-full {
     display: none;
   }
@@ -1614,7 +1702,8 @@ body:has(.stadium) {
 }
 
 @media (max-width: 420px) {
-  .sd-resume {
+  .sd-resume,
+  .sd-quick {
     display: none;
   }
 
@@ -1625,7 +1714,8 @@ body:has(.stadium) {
 
 @media (prefers-reduced-motion: reduce) {
   .sd-button,
-  .sd-resume {
+  .sd-resume,
+  .sd-quick-link {
     transition: none;
   }
 }

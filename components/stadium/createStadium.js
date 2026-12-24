@@ -30,15 +30,19 @@ export const STATIONS = [
   { id: "project-quickkicks", player: [-6, 0, 8], number: 7, name: "QUICKKICKS", side: "left" },
   { id: "project-route-runner", player: [7, 0, -3], number: 11, name: "ROUTE RUNNER", side: "right" },
   { id: "project-coven", player: [-7, 0, -14], number: 14, name: "COVEN", side: "left" },
-  { id: "project-pearson", player: [6, 0, -24], number: 17, name: "PEARSON", side: "right" },
-  { id: "skills", player: [-5, 0, -31], number: 4, name: "SKILLS", side: "left" },
-  // #9 takes the shot. His offset/look only place the base rig (opponent spacing);
-  // the resting shot comes from the chase camera like everyone else's.
-  { id: "contact", player: [3, 0, -40], number: 9, offset: [1.5, 2.6, 8.5], side: "left", look: [-0.5, 1.2, -46], prop: "screen" },
+  // The last project is a winger out on the right touchline...
+  { id: "project-pearson", player: [25, 0, -38], number: 17, name: "PEARSON", side: "left" },
+  // ...who crosses into the box for the #9, who holds the skills and takes the shot.
+  // His card sits on the right, away from the goal he is about to shoot at.
+  { id: "skills", player: [-1, 0, -41], number: 9, name: "SKILLS", side: "right" },
+  // No player: the goal, the celebration, and the big screen with the contact details.
+  { id: "contact" },
 ];
 
-// The stadium big screen above the far stand, where the contact details appear.
-export const SCREEN = { center: [0, 16.5, -77.4], width: 26, height: 11.5 };
+// The stadium big screen where the contact details appear. It stands in the far
+// left corner of the stadium, behind the corner flag the scorer celebrates at,
+// angled (yaw) to face back across the pitch.
+export const SCREEN = { center: [-50, 18, -70], yaw: Math.PI / 4, width: 26, height: 11.5 };
 
 // The goalkeeper starts with the ball at the edge of the six-yard box.
 const KEEPER_START = [4, 0, 47.5];
@@ -514,7 +518,8 @@ function createStands(scene) {
   // Floodlight towers.
   const towerMat = new THREE.MeshLambertMaterial({ color: 0x1e221f });
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(([sx, sz]) => {
+  // No tower in the far-left corner: the big screen stands there.
+  [[1, 1], [1, -1], [-1, 1]].forEach(([sx, sz]) => {
     const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.8, 34, 8), towerMat);
     tower.position.set(sx * (PITCH_W / 2 + 26), 17, sz * (PITCH_L / 2 + 22));
     scene.add(tower);
@@ -522,6 +527,24 @@ function createStands(scene) {
     lamp.position.set(tower.position.x, 35, tower.position.z);
     lamp.lookAt(0, 0, 0);
     scene.add(lamp);
+  });
+}
+
+function createCornerFlags(scene, toon) {
+  const poleMat = new THREE.MeshToonMaterial({ color: 0xf4f4f1, gradientMap: toon });
+  const flagMat = new THREE.MeshToonMaterial({ color: 0x1fa64a, gradientMap: toon, side: THREE.DoubleSide });
+  const pole = new THREE.CylinderGeometry(0.03, 0.03, 1.6, 6);
+  const cloth = new THREE.PlaneGeometry(0.45, 0.3);
+  [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(([sx, sz]) => {
+    const x = sx * (PITCH_W / 2);
+    const z = sz * (PITCH_L / 2);
+    const stick = new THREE.Mesh(pole, poleMat);
+    stick.position.set(x, 0.8, z);
+    stick.castShadow = true;
+    scene.add(stick);
+    const flag = new THREE.Mesh(cloth, flagMat);
+    flag.position.set(x - sx * 0.23, 1.45, z);
+    scene.add(flag);
   });
 }
 
@@ -547,6 +570,7 @@ function createScreen(toon) {
     group.add(pillar);
   });
   group.position.set(...center);
+  group.rotation.y = SCREEN.yaw;
   return group;
 }
 
@@ -575,10 +599,14 @@ function buildCameraRig(stations) {
   const cams = [];
   const looks = [];
   const featured = [];
-  // Who holds the ball at each station (the keeper at kickoff).
-  const subjects = stations.map((s) => new THREE.Vector3(...(s.player ?? KEEPER_START)));
+  // Who holds the ball at each station (the keeper at kickoff). The final station
+  // has no holder: by then the ball is in the net.
+  const subjects = stations
+    .filter((s) => s.player || s.camera)
+    .map((s) => new THREE.Vector3(...(s.player ?? KEEPER_START)));
 
   stations.forEach((station) => {
+    if (!station.player && !station.camera) return;
     if (!station.player) {
       cams.push(new THREE.Vector3(...station.camera));
       looks.push(new THREE.Vector3(...station.look));
@@ -608,7 +636,7 @@ function buildCameraRig(stations) {
   return { cameras: cams, looks, subjects, featured, opponents };
 }
 
-export function createStadium(canvas, { reducedMotion = false, onGoalChange, onFrame } = {}) {
+export function createStadium(canvas, { reducedMotion = false, onGoalChange, onFrame, onCut } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -652,7 +680,9 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange, onF
   scene.add(awayGoal);
   const awayNet = awayGoal.userData.net;
   createStands(scene);
-  scene.add(createScreen(toon));
+  createCornerFlags(scene, toon);
+  const bigScreen = createScreen(toon);
+  scene.add(bigScreen);
   const stars = createStars(scene);
 
   const rig = buildCameraRig(STATIONS);
@@ -700,7 +730,8 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange, onF
   // Filler squad so the pitch reads as a live match from the wide opening shot.
   const filler = [
     [-20, 22, "home"], [22, 28, "home"], [-24, -4, "home"], [18, -6, "home"], [-18, -30, "home"],
-    [-17, 14, "away"], [20, 2, "away"], [-22, -18, "away"], [17, -16, "away"], [-15, -38, "away"], [12, -42, "away"],
+    // The last two stay clear of the cross and of the scorer's run to the corner.
+    [-17, 14, "away"], [20, 2, "away"], [-22, -18, "away"], [17, -16, "away"], [-12, -27, "away"], [13, -47, "away"],
   ];
   filler.forEach(([x, z, team], i) => {
     const home = team === "home";
@@ -716,7 +747,8 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange, onF
     );
   });
   const keeperPlayer = addPlayer({ kit: COLORS.keeper, shorts: COLORS.ink, number: 1, seed: 3 }, new THREE.Vector3(...KEEPER_START), new THREE.Vector3(0, 0, 0));
-  addPlayer({ kit: COLORS.keeperAlt, shorts: COLORS.ink, number: 1, seed: 5 }, new THREE.Vector3(1.5, 0, -PITCH_L / 2 + 2), new THREE.Vector3(0, 0, 0));
+  const oppKeeper = addPlayer({ kit: COLORS.keeperAlt, shorts: COLORS.ink, number: 1, seed: 5 }, new THREE.Vector3(1.5, 0, -PITCH_L / 2 + 2), new THREE.Vector3(0, 0, 0));
+  const oppKeeperHome = oppKeeper.position.clone();
 
   // One match ball. Its position is a pure function of scroll progress: the keeper
   // (0) plays it to each featured teammate in turn, and the last one, #9, shoots
@@ -776,7 +808,9 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange, onF
     if (f < ARRIVE) {
       // Struck hard, slowing slightly as it travels.
       const g = 1 - Math.pow(1 - (f - STRIKE) / (ARRIVE - STRIKE), 1.35);
-      const lift = shooting ? 0.7 : Math.min(3.2, from.distanceTo(to) * 0.08);
+      // The winger's ball into the box is a high, floated cross.
+      const crossing = touch.from === last - 1;
+      const lift = shooting ? 0.7 : crossing ? 5.5 : Math.min(3.2, from.distanceTo(to) * 0.08);
       ballPos.lerpVectors(from, to, g);
       ballPos.y += Math.sin(Math.PI * g) * lift;
       return ballPos;
@@ -905,6 +939,73 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange, onF
     }
   }
 
+  // After the goal the scorer wheels away to the corner flag on the far side from
+  // the cross, knee-slides into it, and then the camera pans up to the big screen.
+  // It plays on its own clock once the ball is in, the same whether the visitor
+  // scrolled there or clicked Contact, and rewinds if they scroll back before it.
+  const scorerStart = holders[last];
+  const crossSide = Math.sign(holders[last - 1].x) || 1;
+  const slideEnd = new THREE.Vector3(-crossSide * (PITCH_W / 2 - 2.6), 0, -PITCH_L / 2 + 2.4);
+  const runDir = slideEnd.clone().sub(scorerStart).setY(0).normalize();
+  const slideStart = slideEnd.clone().addScaledVector(runDir, -4.5);
+  const runYaw = Math.atan2(runDir.x, runDir.z);
+  const CELEBRATE = { run: 2.6, slide: 0.9, hold: 0.35, pan: 1.7 };
+  const PAN_START = CELEBRATE.run + CELEBRATE.slide + CELEBRATE.hold;
+  const CELEBRATE_END = PAN_START + CELEBRATE.pan;
+  const scorerPos = new THREE.Vector3().copy(scorerStart);
+  const celebrateCam = new THREE.Vector3();
+  const celebrateLook = new THREE.Vector3();
+
+  function placeScorer(c) {
+    if (c <= CELEBRATE.run) {
+      // Accelerates away, arriving at full pace for the slide.
+      const u = c / CELEBRATE.run;
+      return scorerPos.lerpVectors(scorerStart, slideStart, u * u * (2 - u));
+    }
+    const w = Math.min(1, (c - CELEBRATE.run) / CELEBRATE.slide);
+    return scorerPos.lerpVectors(slideStart, slideEnd, 1 - (1 - w) * (1 - w));
+  }
+
+  // How far toward goal the camera follows the shot (it stops short of the net).
+  const SHOT_TRAVEL = 0.3;
+  // Like a broadcast camera on a tripod: rather than chasing the scorer, it stays
+  // put (drifting slightly left and up) and turns to keep facing him as he runs,
+  // zooming in as he gets further away. The big screen sits behind the corner he
+  // is heading for, so the final push up to it is short.
+  const TRIPOD_END = new THREE.Vector3(-9, 7, -31);
+  const CELEBRATE_ZOOM = 0.55;
+  function celebrationCamera(c) {
+    const drift = smooth(c / (CELEBRATE.run + CELEBRATE.slide));
+    camPoint.lerp(TRIPOD_END, drift);
+    celebrateLook.copy(scorerPos).setY(1.1);
+    lookPoint.lerp(celebrateLook, smooth(c / 0.6));
+  }
+  const zoomAt = (c) => 1 - (1 - CELEBRATE_ZOOM) * smooth(c / (CELEBRATE.run + CELEBRATE.slide));
+
+  // Clicking Contact plays the shot on its own clock (rather than at the speed
+  // the page scrolls), so there is a beat after the first touch and the ball's
+  // flight is easy to follow.
+  const SHOT_MS = 2800;
+  function startShot(settle) {
+    // Picks up from wherever the ball is, so a click mid-cross plays out the cross too.
+    const from = THREE.MathUtils.clamp(state.action, last - 1, last + 1);
+    state.longPass = null;
+    state.shortcutTarget = last + 1;
+    state.shortcutSettle = settle;
+    state.target = last + 1;
+    state.actionTarget = last + 1;
+    state.autoplay = { from, startedAt: performance.now(), duration: SHOT_MS * (last + 1 - from) };
+  }
+
+  // A quick dip to black (drawn by the page through onCut) that hides a jump.
+  // `then` runs at the darkest moment.
+  const CUT_HIDE_MS = 200;
+  function beginCut(then) {
+    onCut?.();
+    state.cutAt = performance.now() + CUT_HIDE_MS;
+    state.cutThen = then;
+  }
+
   // How far a long pass's receiver card has faded in (0-1).
   const longPassSettle = (f) => smooth((f - (ARRIVE - 0.04)) / (1 - (ARRIVE - 0.04)));
 
@@ -922,6 +1023,12 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange, onF
     actionTarget: 0,
     action: 0,
     longPass: null,
+    autoplay: null,
+    celebrate: 0,
+    reveal: 0,
+    cutAt: null,
+    cutThen: null,
+    baseFov: 46,
     shortcutTarget: null,
     shortcutSettle: null,
     mobile: false,
@@ -938,21 +1045,23 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange, onF
     state.mobile = width < 820;
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
-    camera.fov = state.mobile ? 62 : 46;
+    state.baseFov = state.mobile ? 62 : 46;
+    camera.fov = state.baseFov;
     camera.updateProjectionMatrix();
     frame.width = width;
     frame.height = height;
   }
 
   function placeCamera(progress) {
-    const n = STATIONS.length;
-    if (progress > n - 1) {
-      // #9's shot: glide with the ball into the net.
-      followPose(holders[last], goalTarget, travel(Math.min(1, progress - last)), last, -1);
+    if (progress > last) {
+      // #9's shot: ease forward behind him toward goal, stopping short so the
+      // keeper's dive and the ball hitting the net play out in front of us,
+      // with the scorer still in shot for his celebration.
+      followPose(holders[last], goalTarget, SHOT_TRAVEL * travel(Math.min(1, progress - last)), last, -1);
       return;
     }
-    const c = THREE.MathUtils.clamp(progress, 0, n - 1);
-    const i = Math.min(Math.floor(c), n - 2);
+    const c = THREE.MathUtils.clamp(progress, 0, last);
+    const i = Math.min(Math.floor(c), last - 1);
     const f = c - i;
     followPose(holders[i], holders[i + 1], travel(f), i, i + 1);
     if (i === 0) {
@@ -973,11 +1082,12 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange, onF
     return 0;
   }
 
-  // After the goal the camera tilts up to the big screen.
+  // After the celebration the camera pushes up to the big screen, square to its face.
   const screenLook = new THREE.Vector3(SCREEN.center[0], SCREEN.center[1] - 1, SCREEN.center[2]);
+  const screenNormal = new THREE.Vector3(Math.sin(SCREEN.yaw), 0, Math.cos(SCREEN.yaw));
   const screenCam = new THREE.Vector3();
-  function revealAt(action) {
-    return state.longPass ? 0 : smooth((action - last - ARRIVE) / 0.09);
+  function revealAt(c) {
+    return state.longPass ? 0 : smooth((c - PAN_START) / CELEBRATE.pan);
   }
 
   const projected = new THREE.Vector3();
@@ -1008,12 +1118,12 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange, onF
       return toScreen(corner, target.corners[i]);
     });
   }
-  const sz = SCREEN.center[2] + 0.32;
+  // The screen face's corners in the screen's own frame (placed by its matrix).
   const screenCorners = [
-    [SCREEN.center[0] - SCREEN.width / 2, SCREEN.center[1] + SCREEN.height / 2, sz],
-    [SCREEN.center[0] + SCREEN.width / 2, SCREEN.center[1] + SCREEN.height / 2, sz],
-    [SCREEN.center[0] + SCREEN.width / 2, SCREEN.center[1] - SCREEN.height / 2, sz],
-    [SCREEN.center[0] - SCREEN.width / 2, SCREEN.center[1] - SCREEN.height / 2, sz],
+    [-SCREEN.width / 2, SCREEN.height / 2, 0.32],
+    [SCREEN.width / 2, SCREEN.height / 2, 0.32],
+    [SCREEN.width / 2, -SCREEN.height / 2, 0.32],
+    [-SCREEN.width / 2, -SCREEN.height / 2, 0.32],
   ];
 
   function reportFrame() {
@@ -1033,8 +1143,8 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange, onF
       toScreen(corner, tmpXY);
       out.feetY = tmpXY[1];
     });
-    frame.screen.presence = revealAt(state.action);
-    if (frame.screen.presence > 0) projectQuad(frame.screen, screenCorners, null);
+    frame.screen.presence = state.reveal;
+    if (frame.screen.presence > 0) projectQuad(frame.screen, screenCorners, bigScreen.matrixWorld);
     onFrame(frame);
   }
 
@@ -1053,15 +1163,50 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange, onF
     if (state.longPass) {
       state.longPass.f = THREE.MathUtils.clamp((performance.now() - state.longPass.startedAt) / state.longPass.duration, 0, 1);
       if (state.longPass.f >= 1) {
-        const destination = state.longPass.to;
+        const { to: destination, thenShoot, settle } = state.longPass;
         state.action = destination;
         state.current = destination;
         state.longPass = null;
+        if (thenShoot) startShot(settle);
       }
+    }
+    if (state.autoplay) {
+      const play = state.autoplay;
+      const f = THREE.MathUtils.clamp((performance.now() - play.startedAt) / play.duration, 0, 1);
+      state.action = play.from + (last + 1 - play.from) * f;
+      state.current = state.action;
+      if (f >= 1) state.autoplay = null;
     }
 
     if (state.longPass) placeLongPass(state.longPass);
     else placeBall(state.action);
+    const shotF = touchFraction(shot, state.action);
+    const scored = !state.longPass && (state.action >= last + 1 || shotF >= ARRIVE);
+    if (scored !== state.scored) {
+      state.scored = scored;
+      onGoalChange?.(scored);
+    }
+    if (state.cutAt !== null && performance.now() >= state.cutAt) {
+      // Under the black: drop the celebration and land exactly where the page is.
+      const then = state.cutThen;
+      state.cutAt = null;
+      state.cutThen = null;
+      state.celebrate = 0;
+      then?.();
+    }
+    // The celebration only ever plays forward. Scrolling back up past the goal
+    // dips to black and resumes at the scrolled-to point instead of rewinding.
+    if (reducedMotion) state.celebrate = scored ? CELEBRATE_END : 0;
+    else if (state.cutAt === null) {
+      if (scored) state.celebrate = Math.min(CELEBRATE_END, state.celebrate + delta);
+      else if (state.celebrate > 0) {
+        beginCut(() => {
+          state.action = state.actionTarget;
+          state.current = state.target;
+        });
+      }
+    }
+    placeScorer(state.celebrate);
     if (state.longPass) {
       // The same gliding camera as a normal pass, just over a longer ball. It
       // blends in from wherever the camera was, in case the visitor clicked mid-pass.
@@ -1078,11 +1223,13 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange, onF
       }
     } else {
       placeCamera(state.current);
+      if (state.celebrate > 0) celebrationCamera(state.celebrate);
     }
-    const reveal = revealAt(state.action);
+    const reveal = revealAt(state.celebrate);
+    state.reveal = reveal;
     if (reveal > 0) {
-      // Raised so the near stand drops out of the bottom of the frame.
-      screenCam.set(0, 9, SCREEN.center[2] + (state.mobile ? 50 : 36));
+      // Lower than the screen, looking up at it, so the stand below frames it.
+      screenCam.copy(screenLook).addScaledVector(screenNormal, state.mobile ? 50 : 36).setY(9);
       camPoint.lerp(screenCam, reveal);
       lookPoint.lerp(screenLook, reveal);
     }
@@ -1093,12 +1240,6 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange, onF
     }
     ball.position.copy(ballPos);
     lastBallPos.copy(ballPos);
-    const shotF = touchFraction(shot, state.action);
-    const scored = !state.longPass && (state.action >= last + 1 || shotF >= ARRIVE);
-    if (scored !== state.scored) {
-      state.scored = scored;
-      onGoalChange?.(scored);
-    }
     // The net billows outward as the ball hits it.
     const netHit = state.action >= last + 1 ? 1 : smooth((shotF - ARRIVE) / 0.08);
     awayNet.scale.set(1, 1, 1 + netHit * 0.22);
@@ -1106,6 +1247,12 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange, onF
     camera.position.copy(camPoint);
     if (!reducedMotion) camera.position.y += Math.sin(t * 0.8) * 0.05;
     camera.lookAt(lookPoint);
+    // Zoom in on the scorer's run, back out for the big screen.
+    const fov = state.baseFov * THREE.MathUtils.lerp(zoomAt(state.celebrate), 1, reveal);
+    if (Math.abs(camera.fov - fov) > 1e-3) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
 
     if (!reducedMotion) {
       players.forEach((player) => {
@@ -1140,6 +1287,48 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange, onF
       player.rotation.x = pose.kick < 0 ? 0.1 * pose.kick * pose.effort : 0.06 * pose.cushion;
     });
 
+    // The scorer's celebration: sprint to the corner, then drop onto the knees
+    // with arms spread, leaning back, as the slide runs out.
+    const scorer = holderPlayers[last];
+    scorer.position.copy(scorerPos);
+    const c = state.celebrate;
+    if (c > 0) {
+      const { legs, arms, baseYaw } = scorer.userData;
+      const kneel = smooth((c - CELEBRATE.run + 0.05) / 0.3);
+      const run = smooth(c / 0.3) * (1 - kneel);
+      const stride = Math.sin(scorerPos.distanceTo(scorerStart) * 1.7);
+      scorer.position.y = -0.58 * kneel;
+      scorer.rotation.y = baseYaw + wrapAngle(runYaw - baseYaw) * smooth(c / 0.35);
+      legs[0].rotation.x = stride * 0.95 * run + 1.5 * kneel;
+      legs[1].rotation.x = -stride * 0.95 * run + 1.5 * kneel;
+      arms[0].rotation.x = -stride * 0.8 * run;
+      arms[1].rotation.x = stride * 0.8 * run;
+      arms[0].rotation.z = -0.12 - 0.2 * run - 2.3 * kneel;
+      arms[1].rotation.z = 0.12 + 0.2 * run + 2.3 * kneel;
+      scorer.rotation.x = 0.18 * run - 0.2 * kneel;
+    }
+
+    // Their keeper reads the shot and dives full stretch toward the corner, just
+    // failing to reach it. Tied to the shot, so it plays at the ball's pace.
+    const dive = smooth((shotF - (STRIKE + 0.03)) / 0.34);
+    {
+      const { arms, legs } = oppKeeper.userData;
+      const reach = smooth(dive * 1.6);
+      oppKeeper.position.set(
+        oppKeeperHome.x - 1.3 * dive,
+        Math.sin(Math.PI * dive) * 0.5 + 0.12 * dive,
+        oppKeeperHome.z,
+      );
+      // Head toward the ball's side (-x), body nearly flat at full stretch.
+      oppKeeper.rotation.z = 1.4 * dive;
+      arms[0].rotation.z = -0.12 - 2.6 * reach;
+      arms[1].rotation.z = 0.12 + 2.6 * reach;
+      if (dive > 0) {
+        legs[0].rotation.x = -0.25 * reach;
+        legs[1].rotation.x = 0.3 * reach;
+      }
+    }
+
     renderer.render(scene, camera);
     reportFrame();
     requestAnimationFrame(render);
@@ -1165,17 +1354,42 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange, onF
       state.actionTarget = action;
     },
     jumpTo(value) {
+      state.longPass = null;
+      state.autoplay = null;
+      state.celebrate = 0;
       state.shortcutTarget = null;
       state.target = value;
       state.current = value;
       state.actionTarget = value;
       state.action = value;
     },
-    // `settle` is the scroll position the page will come to rest at (the page end
-    // for #9, so his shot plays once the long ball lands).
+    // Contact: get the ball to #9 (a long ball if he does not have it), then play
+    // his shot on its own clock. `settle` is where the page scroll comes to rest.
+    finish(from, settle) {
+      if (state.autoplay || state.celebrate > 0) return;
+      // From the winger onward, play the rest out in real time (cross included).
+      if (!state.longPass && (from >= last - 1 || state.action >= last - 1)) {
+        startShot(settle);
+        return;
+      }
+      this.longPass(from, last, settle);
+      if (state.longPass) {
+        state.longPass.thenShoot = true;
+        state.longPass.settle = settle;
+      }
+    },
+    // Dip to black, run `then` (e.g. jump to another section) while it is dark.
+    cut(then) {
+      beginCut(then);
+    },
+    celebrating() {
+      return state.celebrate > 0;
+    },
+    // `settle` is the scroll position the page will come to rest at.
     longPass(from, to, settle = to) {
       if (from === to || from < 0 || to < 0 || from > last || to > last) return;
       const distance = holders[to].distanceTo(holders[from]);
+      state.autoplay = null;
       state.shortcutTarget = to;
       state.shortcutSettle = settle;
       state.target = to;

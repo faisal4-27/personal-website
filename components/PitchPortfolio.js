@@ -64,7 +64,43 @@ const projects = [
 const skills = [
   { group: "Languages", items: ["Python", "TypeScript", "JavaScript", "Java", "C++", "SQL"] },
   { group: "Frameworks", items: ["React", "Node.js", "Express", "Fastify", "FastAPI", "Socket.IO"] },
-  { group: "Tools", items: ["PostgreSQL", "Redis", "Docker", "AWS", "RAG", "Figma"] },
+  { group: "Tools", items: ["PostgreSQL", "Redis", "Docker", "AWS", "Figma"] },
+];
+
+// Shortcuts in the top bar, beside the résumé, for visitors who want to get in
+// touch without playing through to the big screen.
+const QUICK_LINKS = [
+  {
+    label: "GitHub",
+    href: "https://github.com/faisal4-27",
+    external: true,
+    icon: (
+      <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22" />
+    ),
+  },
+  {
+    label: "LinkedIn",
+    href: "https://www.linkedin.com/in/faisal-abuosbeh/",
+    external: true,
+    icon: (
+      <>
+        <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6z" />
+        <rect x="2" y="9" width="4" height="12" />
+        <circle cx="4" cy="4" r="2" />
+      </>
+    ),
+  },
+  {
+    label: "Email",
+    href: "mailto:faisal.abuosbeh@uwaterloo.ca",
+    external: false,
+    icon: (
+      <>
+        <rect x="2" y="4" width="20" height="16" rx="2" />
+        <path d="m22 6-10 7L2 6" />
+      </>
+    ),
+  },
 ];
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -126,6 +162,7 @@ export default function PitchPortfolio() {
   const stadiumRef = useRef(null);
   const tagEls = useRef([]);
   const screenEl = useRef(null);
+  const cutEl = useRef(null);
   const stationRef = useRef(0);
   const [active, setActive] = useState(-1);
   const [activeStation, setActiveStation] = useState(0);
@@ -194,6 +231,14 @@ export default function PitchPortfolio() {
           reducedMotion,
           onGoalChange: setScored,
           onFrame: applyFrame,
+          onCut: () => {
+            const el = cutEl.current;
+            if (!el) return;
+            // Restart the dip even if one is already playing.
+            el.classList.remove("is-cutting");
+            void el.offsetWidth;
+            el.classList.add("is-cutting");
+          },
         });
         onScroll();
       })
@@ -274,20 +319,37 @@ export default function PitchPortfolio() {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const item = NAV.find((n) => n.id === id);
     const target = item ? STATION_INDEX[item.station] : STATION_INDEX[id] ?? 0;
-    // Contact scrolls to the very end, so #9's shot plays out and the big screen lights up.
     const final = target === LAST;
-    if (!reduced && Math.abs(target - stationRef.current) > 1) {
-      stadiumRef.current?.longPass(stationRef.current, target, final ? LAST + 1 : target);
-    }
-    const behavior = reduced ? "auto" : "smooth";
-    if (final) window.scrollTo({ top: document.documentElement.scrollHeight, behavior });
-    else document.getElementById(id)?.scrollIntoView({ behavior });
+    const stadium = stadiumRef.current;
+    const from = stationRef.current;
     history.replaceState(null, "", `#${id}`);
+
+    // Leaving the goal celebration: dip to black and pick the play up at the new
+    // section with the ball already there, rather than rewinding the celebration.
+    if (!final && stadium?.celebrating()) {
+      stadium.cut(() => {
+        stadium.jumpTo(target);
+        document.getElementById(id)?.scrollIntoView({ behavior: "auto" });
+      });
+      return;
+    }
+
+    const behavior = reduced ? "auto" : "smooth";
+    if (final) {
+      // Contact: the ball goes to #9 (a long ball if needed), he takes a touch,
+      // shoots at a watchable pace, celebrates, and the big screen lights up.
+      if (!reduced && from < LAST) stadium?.finish(from, LAST + 1);
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior });
+      return;
+    }
+    if (!reduced && Math.abs(target - from) > 1) stadium?.longPass(from, target);
+    document.getElementById(id)?.scrollIntoView({ behavior });
   }
 
   return (
     <div className={`stadium${webglFailed ? " stadium-fallback" : " is-3d"}`}>
       <canvas ref={canvasRef} className="stadium-canvas" aria-hidden="true" />
+      <div ref={cutEl} className="sd-cut" aria-hidden="true" />
 
       <header ref={headerRef} className="sd-nav">
         <a className="sd-brand" href="#kickoff" onClick={(e) => goTo(e, "kickoff")}>
@@ -358,6 +420,20 @@ export default function PitchPortfolio() {
             })}
           </ul>
         )}
+        <div className="sd-quick">
+          {QUICK_LINKS.map((link) => (
+            <a
+              key={link.label}
+              className="sd-quick-link"
+              href={link.href}
+              aria-label={link.label}
+              title={link.label}
+              {...(link.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">{link.icon}</svg>
+            </a>
+          ))}
+        </div>
         <a className="sd-resume" href="/faisal_abuosbeh_resume.pdf" target="_blank" rel="noopener noreferrer">
           Résumé
         </a>
@@ -430,7 +506,7 @@ export default function PitchPortfolio() {
         </div>
 
         <section id="skills" data-station="skills" className="sd-stop">
-          <PlayerTag station="skills" kicker="Player stats" name="Skills" register={registerTag} className="sd-tag-wide">
+          <PlayerTag station="skills" kicker="Player stats" name="Skills" register={registerTag} className="sd-tag-compact">
             <div className="sd-skills">
               {skills.map((row) => (
                 <div key={row.group} className="sd-skill-row">
