@@ -105,6 +105,15 @@ const QUICK_LINKS = [
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
+// The nav item covering a station: the last item whose section starts at or before it.
+function navIndexFor(station) {
+  let nav = -1;
+  NAV.forEach((item, i) => {
+    if (STATION_INDEX[item.station] <= station) nav = i;
+  });
+  return nav;
+}
+
 // CSS transform that maps an element's w x h box onto a screen-space quad
 // (corners TL, TR, BR, BL), so page content sits in perspective on a 3D surface.
 function quadTransform(w, h, [[x0, y0], [x1, y1], [x2, y2], [x3, y3]]) {
@@ -164,6 +173,7 @@ export default function PitchPortfolio() {
   const screenEl = useRef(null);
   const cutEl = useRef(null);
   const stationRef = useRef(0);
+  const navLockRef = useRef(null);
   const [active, setActive] = useState(-1);
   const [activeStation, setActiveStation] = useState(0);
   const [projectsOpen, setProjectsOpen] = useState(false);
@@ -263,13 +273,14 @@ export default function PitchPortfolio() {
       stadiumRef.current?.setProgress(progress, progress);
       const station = Math.min(LAST, Math.round(progress));
       stationRef.current = station;
-      setActiveStation(station);
-      let nav = -1;
-      NAV.forEach((item, i) => {
-        if (STATION_INDEX[item.station] <= station) nav = i;
-      });
-      setActive(nav);
       setMinute(Math.round((progress / (LAST + 1)) * 90));
+      const lock = navLockRef.current;
+      if (lock) {
+        if (Math.abs(progress - lock.settle) > 0.02 && performance.now() < lock.until) return;
+        navLockRef.current = null;
+      }
+      setActiveStation(station);
+      setActive(navIndexFor(station));
     }
 
     onScroll();
@@ -314,6 +325,15 @@ export default function PitchPortfolio() {
     setProjectsOpen((open) => !open);
   }
 
+  // After a click, highlight the destination straight away and hold it there
+  // while the page smooth-scrolls, instead of lighting up every section passed
+  // on the way. Released once the scroll lands (or after a few seconds).
+  function lockNav(station, settle) {
+    navLockRef.current = { settle, until: performance.now() + 3500 };
+    setActive(navIndexFor(station));
+    setActiveStation(station);
+  }
+
   // `id` is a nav item id or a station id (each project's section uses its station id).
   function goTo(event, id) {
     event.preventDefault();
@@ -325,6 +345,7 @@ export default function PitchPortfolio() {
     const stadium = stadiumRef.current;
     const from = stationRef.current;
     history.replaceState(null, "", `#${id}`);
+    lockNav(target, final ? LAST + 1 : target);
 
     // Leaving the goal celebration: dip to black and pick the play up at the new
     // section with the ball already there, rather than rewinding the celebration.
@@ -344,7 +365,12 @@ export default function PitchPortfolio() {
       window.scrollTo({ top: document.documentElement.scrollHeight, behavior });
       return;
     }
-    if (!reduced && Math.abs(target - from) > 1) stadium?.longPass(from, target);
+    if (!reduced && stadium) {
+      // One section ahead (e.g. Kick off): the next pass, played in real time.
+      // Anywhere else, including one back: a long ball straight there.
+      if (target === from + 1) stadium.nextPass(target);
+      else if (target !== from) stadium.longPass(from, target);
+    }
     document.getElementById(id)?.scrollIntoView({ behavior });
   }
 

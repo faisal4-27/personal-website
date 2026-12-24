@@ -982,19 +982,46 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange, onF
   }
   const zoomAt = (c) => 1 - (1 - CELEBRATE_ZOOM) * smooth(c / (CELEBRATE.run + CELEBRATE.slide));
 
-  // Clicking Contact plays the shot on its own clock (rather than at the speed
-  // the page scrolls), so there is a beat after the first touch and the ball's
-  // flight is easy to follow.
+  // Button clicks play the next touch on their own clock rather than at the
+  // speed the page smooth-scrolls (well under a second), so there is a beat
+  // before the kick and the ball's flight is easy to follow. `msPerTouch` is
+  // how long one whole touch (wind-up, kick, flight, first touch) takes.
+  const PASS_MS = 2400;
   const SHOT_MS = 2800;
-  function startShot(settle) {
-    // Picks up from wherever the ball is, so a click mid-cross plays out the cross too.
-    const from = THREE.MathUtils.clamp(state.action, last - 1, last + 1);
+  function autoplayTo(to, settle, msPerTouch) {
+    // Picks up from wherever the ball is (e.g. a click mid-pass finishes that pass).
+    const from = THREE.MathUtils.clamp(state.action, Math.max(0, to - 2), to);
+    if (to - from < 1e-3) return;
     state.longPass = null;
-    state.shortcutTarget = last + 1;
+    state.shortcutTarget = to;
     state.shortcutSettle = settle;
-    state.target = last + 1;
-    state.actionTarget = last + 1;
-    state.autoplay = { from, startedAt: performance.now(), duration: SHOT_MS * (last + 1 - from) };
+    state.target = to;
+    state.actionTarget = to;
+    state.autoplay = { from, to, startedAt: performance.now(), duration: msPerTouch * (to - from) };
+  }
+  const startShot = (settle) => autoplayTo(last + 1, settle, SHOT_MS);
+
+  function applyProgress(value, action) {
+    if (state.shortcutTarget !== null) {
+      if (Math.abs(value - state.shortcutSettle) < 0.02) {
+        state.shortcutTarget = null;
+      } else {
+        // Browser smooth scrolling reports every skipped section. Keep those
+        // intermediate values from putting the camera back on the weave.
+        state.target = state.shortcutTarget;
+        return;
+      }
+    }
+    state.target = value;
+    state.actionTarget = action;
+  }
+
+  // Once a long ball or timed pass ends, catch up with where the page scrolled.
+  function applyDeferred() {
+    if (!state.deferred || state.longPass || state.autoplay) return;
+    const { value, action } = state.deferred;
+    state.deferred = null;
+    applyProgress(value, action);
   }
 
   // A quick dip to black (drawn by the page through onCut) that hides a jump.
@@ -1024,6 +1051,7 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange, onF
     action: 0,
     longPass: null,
     autoplay: null,
+    deferred: null,
     celebrate: 0,
     reveal: 0,
     cutAt: null,
@@ -1168,14 +1196,18 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange, onF
         state.current = destination;
         state.longPass = null;
         if (thenShoot) startShot(settle);
+        applyDeferred();
       }
     }
     if (state.autoplay) {
       const play = state.autoplay;
       const f = THREE.MathUtils.clamp((performance.now() - play.startedAt) / play.duration, 0, 1);
-      state.action = play.from + (last + 1 - play.from) * f;
+      state.action = play.from + (play.to - play.from) * f;
       state.current = state.action;
-      if (f >= 1) state.autoplay = null;
+      if (f >= 1) {
+        state.autoplay = null;
+        applyDeferred();
+      }
     }
 
     if (state.longPass) placeLongPass(state.longPass);
@@ -1310,8 +1342,7 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange, onF
 
     // Their keeper reads the shot and dives full stretch toward the corner, just
     // failing to reach it. Tied to the shot, so it plays at the ball's pace.
-    const dive = smooth((shotF - (STRIKE + 0.03)) / 0.34);
-    {
+    const dive = state.longPass ? 0 : smooth((shotF - (STRIKE + 0.03)) / 0.34);    {
       const { arms, legs } = oppKeeper.userData;
       const reach = smooth(dive * 1.6);
       oppKeeper.position.set(
@@ -1340,20 +1371,18 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange, onF
 
   return {
     setProgress(value, action = value) {
-      if (state.shortcutTarget !== null) {
-        if (Math.abs(value - state.shortcutSettle) < 0.02) {
-          state.shortcutTarget = null;
-        } else {
-          // Browser smooth scrolling reports every skipped section. Keep those
-          // intermediate values from putting the camera back on the weave.
-          state.target = state.shortcutTarget;
-          return;
-        }
+      // While a long ball or a timed pass is playing, the scroll position is
+      // held back and applied when it ends. Otherwise the page reaching its
+      // destination first would run the hidden timeline on ahead (e.g. the
+      // keeper diving at a shot that has not been taken yet).
+      if (state.longPass || state.autoplay) {
+        state.deferred = { value, action };
+        return;
       }
-      state.target = value;
-      state.actionTarget = action;
+      applyProgress(value, action);
     },
     jumpTo(value) {
+      state.deferred = null;
       state.longPass = null;
       state.autoplay = null;
       state.celebrate = 0;
@@ -1377,6 +1406,11 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange, onF
         state.longPass.thenShoot = true;
         state.longPass.settle = settle;
       }
+    },
+    // A button click one section ahead: play that pass in real time.
+    nextPass(to) {
+      if (to < 1 || to > last || state.celebrate > 0) return;
+      autoplayTo(to, to, PASS_MS);
     },
     // Dip to black, run `then` (e.g. jump to another section) while it is dark.
     cut(then) {
