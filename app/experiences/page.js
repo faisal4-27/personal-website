@@ -34,15 +34,16 @@ export default function ExperiencesPage() {
               </div>
             </div>
             <p className="experience-desc">
-              Build a Retrieval-Augmented Generation (RAG) pipeline that lets
-              consultants generate client policies in minutes instead of
-              drafting them manually. Design and build an Evidence Centre and
-              auditor review workflow with TypeScript, Node.js, React, and
-              PostgreSQL, so companies can centralize evidence per framework
-              while auditors approve or reject it in one workspace. Integrate a
-              Cyntry learning platform into the GRC SaaS via external REST APIs,
-              and expand compliance framework mapping, onboard new frameworks,
-              and enhance vendor management across the platform.
+              Build an Evidence Centre and auditor role with TypeScript, Node.js
+              (Express), React, and PostgreSQL, so auditors can review submitted
+              compliance evidence in one place. Develop an LLM-powered policy
+              wizard and policy library that generates client policies up to 90%
+              faster than drafting them manually. Build auditor and consultant
+              dashboards and the user landing page, improve the compliance
+              dashboard, task approval workflow, and notification centre, and
+              redesign parts of user and auditor onboarding, prototyping
+              interfaces in Figma to align on design and streamline
+              development.
             </p>
           </div>
         </article>
@@ -71,11 +72,13 @@ export default function ExperiencesPage() {
               risk register, a compliance calendar, and a multi-framework
               dashboard) using TypeScript, Node.js (Express), and React, cutting
               consultants&apos; manual work by up to 50%. Designed 25+ REST API
-              endpoints and the PostgreSQL tables behind them, deployed updates
-              to a DigitalOcean production environment with Mailgun email
-              delivery and Spaces object storage, used Docker to run and
-              troubleshoot containers, and prototyped UI in Figma before
-              implementation.
+              endpoints for user activity, assessments, and platform features,
+              along with the PostgreSQL tables behind them. Deployed updates to a
+              DigitalOcean production environment, managing environment
+              variables (including Mailgun email delivery), custom domain
+              configuration, and Spaces object storage for file uploads, and
+              used Docker to run, monitor, and troubleshoot containers during
+              testing.
             </p>
           </div>
         </article>

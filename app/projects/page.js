@@ -258,6 +258,30 @@ export default function ProjectsPage() {
               aria-hidden="true"
             ></span>
             <h2 className="project-title">Pearson Airport Taxi Optimization</h2>
+            <div className="project-icons">
+              <a
+                className="project-icon"
+                href="https://docs.google.com/presentation/d/1A1gTbfGwMS-E203qXgA4SD2rx6PAZGAHAeFz2e8MhT8/edit?usp=sharing"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Presentation slides"
+              >
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <rect x="2" y="3" width="20" height="14" rx="2" />
+                  <line x1="8" y1="21" x2="16" y2="21" />
+                  <line x1="12" y1="17" x2="12" y2="21" />
+                </svg>
+              </a>
+            </div>
           </div>
           <p className="project-desc">
             A machine learning project that optimizes aircraft taxiing at Pearson

@@ -3,20 +3,23 @@
 import { useEffect, useRef, useState } from "react";
 import { STATIONS } from "@/components/stadium/createStadium";
 
+const STATION_INDEX = Object.fromEntries(STATIONS.map((s, i) => [s.id, i]));
+const LAST = STATIONS.length - 1;
+
+// Each nav item jumps to the first station of its part of the page.
 const NAV = [
-  { id: "kickoff", label: "Kickoff" },
-  { id: "about", label: "About" },
-  { id: "experience", label: "Experience", short: "Work" },
-  { id: "projects", label: "Projects" },
-  { id: "skills", label: "Skills" },
-  { id: "contact", label: "Contact" },
+  { id: "about", label: "About", station: "about" },
+  { id: "experience", label: "Experience", short: "Work", station: "experience" },
+  { id: "projects", label: "Projects", station: "project-quickkicks" },
+  { id: "skills", label: "Skills", station: "skills" },
+  { id: "contact", label: "Contact", station: "contact" },
 ];
 
 const experience = [
   {
     dates: "Sep 2026 — Present",
     title: "AI Software Developer",
-    body: "Building a RAG pipeline that drafts client policies in minutes, plus an Evidence Centre and auditor review workflow in TypeScript, React, Node.js, and PostgreSQL.",
+    body: "Building an LLM-powered policy wizard that drafts client policies up to 90% faster, plus an Evidence Centre, auditor workflow, and dashboards in TypeScript, React, Node.js, and PostgreSQL.",
   },
   {
     dates: "Jan — Apr 2026",
@@ -25,33 +28,36 @@ const experience = [
   },
 ];
 
+// One teammate per project; `station` ties each to its player on the pitch.
 const projects = [
   {
+    station: "project-quickkicks",
     name: "QuickKicks",
     tag: "Real-time fantasy soccer",
     stack: "React · Fastify · Socket.IO · Redis",
     href: "https://github.com/faisal4-27/QuickKicks",
-    color: "red",
   },
   {
+    station: "project-route-runner",
     name: "Route Runner",
     tag: "Loop routes for any distance",
     stack: "Python · FastAPI · asyncio · Leaflet",
     href: "https://routerunner-eight.vercel.app/",
-    color: "yellow",
   },
   {
+    station: "project-coven",
     name: "Coven",
     tag: "1st place, UofTHacks advanced track",
     stack: "TypeScript · React · OCR · Vitest",
     href: "https://coven-henna.vercel.app/",
-    color: "blue",
   },
   {
+    station: "project-pearson",
     name: "Pearson Taxi AI",
     tag: "Won the Industry 4.0 Case Competition",
     stack: "Python · CNN · NumPy · GeoPandas",
-    color: "cream",
+    href: "https://docs.google.com/presentation/d/1A1gTbfGwMS-E203qXgA4SD2rx6PAZGAHAeFz2e8MhT8/edit?usp=sharing",
+    linkLabel: "View slides",
   },
 ];
 
@@ -61,6 +67,34 @@ const skills = [
   { group: "Tools", items: ["PostgreSQL", "Redis", "Docker", "AWS", "RAG", "Figma"] },
 ];
 
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+// CSS transform that maps an element's w x h box onto a screen-space quad
+// (corners TL, TR, BR, BL), so page content sits in perspective on a 3D surface.
+function quadTransform(w, h, [[x0, y0], [x1, y1], [x2, y2], [x3, y3]]) {
+  const dx1 = x1 - x2;
+  const dx2 = x3 - x2;
+  const dy1 = y1 - y2;
+  const dy2 = y3 - y2;
+  const sx = x0 - x1 + x2 - x3;
+  const sy = y0 - y1 + y2 - y3;
+  const det = dx1 * dy2 - dx2 * dy1;
+  if (Math.abs(det) < 1e-9) return null;
+  const g = (sx * dy2 - dx2 * sy) / det;
+  const k = (dx1 * sy - sx * dy1) / det;
+  const a = (x1 - x0 + g * x1) / w;
+  const b = (x3 - x0 + k * x3) / h;
+  const d = (y1 - y0 + g * y1) / w;
+  const e = (y3 - y0 + k * y3) / h;
+  return `matrix3d(${a},${d},0,${g / w},${b},${e},0,${k / h},0,0,1,0,${x0},${y0},0,1)`;
+}
+
+function show(el, presence) {
+  el.style.opacity = presence;
+  el.style.visibility = presence > 0.01 ? "visible" : "hidden";
+  el.style.pointerEvents = presence > 0.6 ? "auto" : "none";
+}
+
 function Arrow() {
   return (
     <svg viewBox="0 0 20 20" aria-hidden="true" className="sd-arrow">
@@ -69,26 +103,44 @@ function Arrow() {
   );
 }
 
-function Card({ station, kicker, number, children, wide = false }) {
-  const side = STATIONS.find((s) => s.id === station)?.side ?? "left";
+// A broadcast-style graphic attached to one player on the pitch.
+function PlayerTag({ station, kicker, name, register, className = "", children }) {
+  const index = STATION_INDEX[station];
+  const { side, number } = STATIONS[index];
   return (
-    <div className={`sd-card sd-card-${side}${wide ? " sd-card-wide" : ""}`}>
-      <div className="sd-kicker">
-        <span className="sd-shirt">{number}</span>
-        {kicker}
-      </div>
-      {children}
-    </div>
+    <article ref={(el) => register(index, el)} className={`sd-tag sd-tag-${side} ${className}`}>
+      <header className="sd-tag-head">
+        <span className="sd-tag-number">{number}</span>
+        <div>
+          <span className="sd-tag-kicker">{kicker}</span>
+          <h2>{name}</h2>
+        </div>
+      </header>
+      <div className="sd-tag-body">{children}</div>
+    </article>
   );
 }
 
 export default function PitchPortfolio() {
   const canvasRef = useRef(null);
   const stadiumRef = useRef(null);
-  const [active, setActive] = useState(0);
+  const tagEls = useRef([]);
+  const screenEl = useRef(null);
+  const stationRef = useRef(0);
+  const [active, setActive] = useState(-1);
+  const [activeStation, setActiveStation] = useState(0);
+  const [projectsOpen, setProjectsOpen] = useState(false);
+  const [menuLeft, setMenuLeft] = useState(0);
+  const headerRef = useRef(null);
+  const projectsBtnRef = useRef(null);
+  const projectsMenuRef = useRef(null);
   const [minute, setMinute] = useState(0);
   const [scored, setScored] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
+
+  const registerTag = (index, el) => {
+    tagEls.current[index] = el;
+  };
 
   useEffect(() => {
     let disposed = false;
@@ -99,39 +151,78 @@ export default function PitchPortfolio() {
       ? Promise.race([document.fonts.load('700 80px "Anton"'), new Promise((r) => setTimeout(r, 1500))])
       : Promise.resolve();
 
+    // Pin each player's info beside them, and map the contact details onto the
+    // big screen. Runs once per rendered frame.
+    function applyFrame(frame) {
+      const { width: W, height: H, mobile, stations } = frame;
+      stations.forEach((st, i) => {
+        const el = tagEls.current[i];
+        if (!el) return;
+        const presence = st.visible ? st.presence : 0;
+        show(el, presence);
+        if (presence <= 0) return;
+        const w = el.offsetWidth;
+        const h = el.offsetHeight;
+        let left;
+        let top;
+        if (mobile) {
+          // Below the player, who the camera keeps in the top half of the screen.
+          left = (W - w) / 2;
+          top = clamp(st.feetY + 12, 84, H - h - 12);
+        } else {
+          const gap = 84;
+          // Kept on screen while it fades out as the camera swings away.
+          left = clamp(STATIONS[i].side === "left" ? st.x - gap - w : st.x + gap, 16, W - w - 16);
+          top = clamp(st.chestY - h * 0.4, 96, H - h - 20);
+          el.style.setProperty("--tether-y", `${clamp(st.chestY - top, 28, h - 28)}px`);
+        }
+        el.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+      });
+      const el = screenEl.current;
+      const quad = frame.screen;
+      if (el) {
+        const transform = quad.visible && quad.presence > 0 ? quadTransform(el.offsetWidth, el.offsetHeight, quad.corners) : null;
+        show(el, transform ? quad.presence : 0);
+        if (transform) el.style.transform = transform;
+      }
+    }
+
     Promise.all([import("@/components/stadium/createStadium"), fontsReady])
       .then(([{ createStadium }]) => {
         if (disposed || !canvasRef.current) return;
         stadiumRef.current = createStadium(canvasRef.current, {
           reducedMotion,
           onGoalChange: setScored,
+          onFrame: applyFrame,
         });
         onScroll();
       })
       .catch(() => setWebglFailed(true));
 
-    const sections = NAV.map(({ id }) => document.getElementById(id));
+    const stops = Array.from(document.querySelectorAll("[data-station]"));
 
-    // Each section top maps to one station. The camera holds at a station for
-    // the first part of a section, then travels to the next one.
+    // Each station's section maps to one step of the match: the ball reaches that
+    // player at the section's top and is passed on through the section. The final
+    // stretch, after #9's section top, is his shot.
     function onScroll() {
       const y = window.scrollY;
-      const tops = sections.map((s) => s.offsetTop);
+      const tops = stops.map((s) => s.offsetTop);
+      const end = document.documentElement.scrollHeight - window.innerHeight;
       let index = 0;
       while (index < tops.length - 1 && y >= tops[index + 1]) index += 1;
-      let progress = index;
-      // The action clock (ball and kicks) runs through the whole section, so the kick
-      // plays during the first stretch while the camera is still parked on the passer.
-      let action = index;
-      if (index < tops.length - 1) {
-        const frac = (y - tops[index]) / (tops[index + 1] - tops[index]);
-        const travel = Math.min(1, Math.max(0, (frac - 0.3) / 0.6));
-        progress += travel * travel * (3 - 2 * travel);
-        action += Math.min(1, Math.max(0, frac));
-      }
-      stadiumRef.current?.setProgress(progress, action);
-      setActive(Math.round(progress));
-      setMinute(Math.round((progress / (NAV.length - 1)) * 90));
+      const next = index < tops.length - 1 ? tops[index + 1] : end;
+      const frac = next > tops[index] ? clamp((y - tops[index]) / (next - tops[index]), 0, 1) : 0;
+      const progress = index + frac;
+      stadiumRef.current?.setProgress(progress, progress);
+      const station = Math.min(LAST, Math.round(progress));
+      stationRef.current = station;
+      setActiveStation(station);
+      let nav = -1;
+      NAV.forEach((item, i) => {
+        if (STATION_INDEX[item.station] <= station) nav = i;
+      });
+      setActive(nav);
+      setMinute(Math.round((progress / (LAST + 1)) * 90));
     }
 
     onScroll();
@@ -146,45 +237,127 @@ export default function PitchPortfolio() {
     };
   }, []);
 
+  // Close the projects menu on an outside click or Escape.
+  useEffect(() => {
+    if (!projectsOpen) return undefined;
+    function onPointer(e) {
+      if (projectsMenuRef.current?.contains(e.target) || projectsBtnRef.current?.contains(e.target)) return;
+      setProjectsOpen(false);
+    }
+    function onKey(e) {
+      if (e.key !== "Escape") return;
+      setProjectsOpen(false);
+      projectsBtnRef.current?.focus();
+    }
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [projectsOpen]);
+
+  function toggleProjects() {
+    if (!projectsOpen && headerRef.current && projectsBtnRef.current) {
+      // The menu lives outside the scrollable <nav>, so line it up under the button.
+      const header = headerRef.current.getBoundingClientRect();
+      const btn = projectsBtnRef.current.getBoundingClientRect();
+      setMenuLeft(btn.left - header.left);
+    }
+    setProjectsOpen((open) => !open);
+  }
+
+  // `id` is a nav item id or a station id (each project's section uses its station id).
   function goTo(event, id) {
     event.preventDefault();
+    setProjectsOpen(false);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const target = NAV.findIndex((item) => item.id === id);
-    if (!reduced && target >= 0 && Math.abs(target - active) > 1) {
-      stadiumRef.current?.longPass(active, target);
+    const item = NAV.find((n) => n.id === id);
+    const target = item ? STATION_INDEX[item.station] : STATION_INDEX[id] ?? 0;
+    // Contact scrolls to the very end, so #9's shot plays out and the big screen lights up.
+    const final = target === LAST;
+    if (!reduced && Math.abs(target - stationRef.current) > 1) {
+      stadiumRef.current?.longPass(stationRef.current, target, final ? LAST + 1 : target);
     }
-    document.getElementById(id)?.scrollIntoView({ behavior: reduced ? "auto" : "smooth" });
+    const behavior = reduced ? "auto" : "smooth";
+    if (final) window.scrollTo({ top: document.documentElement.scrollHeight, behavior });
+    else document.getElementById(id)?.scrollIntoView({ behavior });
     history.replaceState(null, "", `#${id}`);
   }
 
   return (
-    <div className={`stadium${webglFailed ? " stadium-fallback" : ""}`}>
+    <div className={`stadium${webglFailed ? " stadium-fallback" : " is-3d"}`}>
       <canvas ref={canvasRef} className="stadium-canvas" aria-hidden="true" />
 
-      <header className="sd-nav">
+      <header ref={headerRef} className="sd-nav">
         <a className="sd-brand" href="#kickoff" onClick={(e) => goTo(e, "kickoff")}>
           FA<span>10</span>
         </a>
         <nav aria-label="Jump to a section">
-          {NAV.slice(1).map((item, i) => (
-            <a
-              key={item.id}
-              href={`#${item.id}`}
-              onClick={(e) => goTo(e, item.id)}
-              className={active === i + 1 ? "is-active" : undefined}
-              aria-current={active === i + 1 ? "true" : undefined}
-            >
-              {item.short ? (
-                <>
-                  <span className="sd-label-full">{item.label}</span>
-                  <span className="sd-label-short">{item.short}</span>
-                </>
-              ) : (
-                item.label
-              )}
-            </a>
-          ))}
+          {NAV.map((item, i) =>
+            item.id === "projects" ? (
+              <button
+                key={item.id}
+                ref={projectsBtnRef}
+                type="button"
+                className={`sd-nav-toggle${active === i ? " is-active" : ""}${projectsOpen ? " is-open" : ""}`}
+                aria-expanded={projectsOpen}
+                aria-controls="sd-projects-menu"
+                onClick={toggleProjects}
+              >
+                {item.label}
+                <svg viewBox="0 0 12 12" aria-hidden="true" className="sd-caret">
+                  <path d="M2.5 4.5 6 8l3.5-3.5" />
+                </svg>
+              </button>
+            ) : (
+              <a
+                key={item.id}
+                href={`#${item.id}`}
+                onClick={(e) => goTo(e, item.id)}
+                className={active === i ? "is-active" : undefined}
+                aria-current={active === i ? "true" : undefined}
+              >
+                {item.short ? (
+                  <>
+                    <span className="sd-label-full">{item.label}</span>
+                    <span className="sd-label-short">{item.short}</span>
+                  </>
+                ) : (
+                  item.label
+                )}
+              </a>
+            )
+          )}
         </nav>
+        {projectsOpen && (
+          <ul
+            id="sd-projects-menu"
+            ref={projectsMenuRef}
+            className="sd-menu"
+            style={{ "--menu-left": `${menuLeft}px` }}
+          >
+            {projects.map((project) => {
+              const current = STATION_INDEX[project.station] === activeStation;
+              return (
+                <li key={project.station}>
+                  <a
+                    href={`#${project.station}`}
+                    onClick={(e) => goTo(e, project.station)}
+                    className={current ? "is-active" : undefined}
+                    aria-current={current ? "true" : undefined}
+                  >
+                    <span className="sd-menu-number">{STATIONS[STATION_INDEX[project.station]].number}</span>
+                    <span>
+                      <strong>{project.name}</strong>
+                      <small>{project.tag}</small>
+                    </span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        )}
         <a className="sd-resume" href="/faisal_abuosbeh_resume.pdf" target="_blank" rel="noopener noreferrer">
           Résumé
         </a>
@@ -201,44 +374,32 @@ export default function PitchPortfolio() {
       </div>
 
       <main className="sd-sections">
-        <section id="kickoff" className="sd-section sd-hero">
+        <section id="kickoff" data-station="kickoff" className="sd-section sd-hero">
           <p className="sd-pill"><i /> Systems Design Engineering · University of Waterloo</p>
           <h1 className="sd-title">
             <span>Faisal</span>
             <span>Abuosbeh</span>
           </h1>
-          <p className="sd-lede">
-            Software engineer in the making. I build things I actually want to exist, with a soft spot for AI and the beautiful game.
-          </p>
-          <a className="sd-button" href="#about" onClick={(e) => goTo(e, "about")}>
+          <a className="sd-button sd-kickoff" href="#about" onClick={(e) => goTo(e, "about")}>
             Kick off <Arrow />
           </a>
-          <p className="sd-hint">Scroll to follow the ball up the pitch</p>
         </section>
 
-        <section id="about" className="sd-section">
-          <Card station="about" number="10" kicker="Player profile">
-            <h2>I build what I&apos;d <em>actually use.</em></h2>
-            <p>
-              I&apos;m a Systems Design Engineering student at the University of Waterloo with a strong interest in software engineering and AI. Everything I build starts as something I wanted to exist, not something to fill a portfolio.
-            </p>
-            <p>Off the pitch: soccer, running, movies, and time with friends and family.</p>
+        <section id="about" data-station="about" className="sd-stop">
+          <PlayerTag station="about" kicker="Player profile" name="Faisal Abuosbeh" register={registerTag}>
+            <p>Student at the University of Waterloo, focused on software engineering and AI.</p>
             <dl className="sd-stats">
               <div><dt>Club</dt><dd>UWaterloo</dd></div>
-              <div><dt>Position</dt><dd>Full stack</dd></div>
-              <div><dt>Specialty</dt><dd>AI + RAG</dd></div>
+              <div><dt>Position</dt><dd>Systems Design Engineering</dd></div>
             </dl>
-          </Card>
+          </PlayerTag>
         </section>
 
-        <section id="experience" className="sd-section">
-          <Card station="experience" number="8" kicker="Career">
+        <section id="experience" data-station="experience" className="sd-stop">
+          <PlayerTag station="experience" kicker="Experience" name="Cyntry" register={registerTag} className="sd-tag-wide">
             <div className="sd-club">
               <img src="/Cyntry_Logo_Transparency%20Colour_Vertical.png" alt="Cyntry logo" />
-              <div>
-                <h2>Cyntry</h2>
-                <p>Mississauga, ON · GRC SaaS</p>
-              </div>
+              <p>Mississauga, ON · GRC SaaS</p>
             </div>
             <ol className="sd-timeline">
               {experience.map((item) => (
@@ -249,38 +410,27 @@ export default function PitchPortfolio() {
                 </li>
               ))}
             </ol>
-          </Card>
+          </PlayerTag>
         </section>
 
-        <section id="projects" className="sd-section">
-          <Card station="projects" number="7" kicker="Highlight reel" wide>
-            <h2>Plays I&apos;ve <em>made.</em></h2>
-            <div className="sd-projects">
-              {projects.map((project) => {
-                const body = (
-                  <>
-                    <h3>{project.name}</h3>
-                    <p>{project.tag}</p>
-                    <small>{project.stack}</small>
-                  </>
-                );
-                const className = `sd-project sd-project-${project.color}`;
-                return project.href ? (
-                  <a key={project.name} href={project.href} className={className} target="_blank" rel="noopener noreferrer">
-                    {body}
-                    <Arrow />
+        <div id="projects">
+          {projects.map((project) => (
+            <section key={project.station} id={project.station} data-station={project.station} className="sd-stop">
+              <PlayerTag station={project.station} kicker="Project" name={project.name} register={registerTag}>
+                <p>{project.tag}</p>
+                <p className="sd-stack">{project.stack}</p>
+                {project.href && (
+                  <a className="sd-link" href={project.href} target="_blank" rel="noopener noreferrer">
+                    {project.linkLabel ?? "View project"} <Arrow />
                   </a>
-                ) : (
-                  <div key={project.name} className={className}>{body}</div>
-                );
-              })}
-            </div>
-          </Card>
-        </section>
+                )}
+              </PlayerTag>
+            </section>
+          ))}
+        </div>
 
-        <section id="skills" className="sd-section">
-          <Card station="skills" number="4" kicker="Formation">
-            <h2>The <em>starting XI.</em></h2>
+        <section id="skills" data-station="skills" className="sd-stop">
+          <PlayerTag station="skills" kicker="Player stats" name="Skills" register={registerTag} className="sd-tag-wide">
             <div className="sd-skills">
               {skills.map((row) => (
                 <div key={row.group} className="sd-skill-row">
@@ -291,16 +441,13 @@ export default function PitchPortfolio() {
                 </div>
               ))}
             </div>
-            <p className="sd-education">
-              <strong>University of Waterloo</strong> · B.A.Sc. Systems Design Engineering
-            </p>
-          </Card>
+          </PlayerTag>
         </section>
 
-        <section id="contact" className="sd-section">
-          <Card station="contact" number="9" kicker="Final whistle">
-            <h2>Let&apos;s make <em>the next play.</em></h2>
-            <p>Open to internships, collaborations, and good ideas. My inbox is always open.</p>
+        <section id="contact" data-station="contact" className="sd-stop sd-stop-final">
+          <div ref={screenEl} className="sd-screen">
+            <span className="sd-screen-kicker">Full time · FAI 1–0 OPP</span>
+            <h2>Get in touch.</h2>
             <a className="sd-button" href="mailto:faisal.abuosbeh@uwaterloo.ca">
               faisal.abuosbeh@uwaterloo.ca <Arrow />
             </a>
@@ -309,7 +456,7 @@ export default function PitchPortfolio() {
               <a href="https://www.linkedin.com/in/faisal-abuosbeh/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
               <a href="/faisal_abuosbeh_resume.pdf" target="_blank" rel="noopener noreferrer">Résumé</a>
             </div>
-          </Card>
+          </div>
         </section>
       </main>
     </div>
