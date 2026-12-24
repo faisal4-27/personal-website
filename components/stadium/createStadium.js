@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // Pitch is 68m x 105m; +z is Faisal's own goal, the camera travels toward -z.
 const PITCH_W = 68;
@@ -16,7 +17,13 @@ const COLORS = {
   keeper: 0x1fa64a,
   keeperAlt: 0x0f5f2a,
   skin: [0xf1c49a, 0xc98e63, 0x8d5a3b, 0xe6b089],
-  hair: [0x1d140f, 0x3a2416, 0x0f0f0f],
+  // Hair colours that suit each skin tone above, by the same index.
+  hair: [
+    [0x3a2416, 0xd9b25f, 0xa8481f, 0x6b4226],
+    [0x1d140f, 0x4a2c18, 0x0f0f0f],
+    [0x0f0f0f, 0x1d140f, 0x0f0f0f],
+    [0xb5532a, 0x2a1a10, 0xe8d9a8, 0x7a4e2b],
+  ],
   ink: 0x0b0f0c,
 };
 
@@ -306,7 +313,80 @@ function pick(list, i) {
   return list[i % list.length];
 }
 
-function createPlayer({ kit, shorts, number, name, seed, toon }) {
+// Hairstyles, each a list of geometries around the head's centre (radius 0.19,
+// face toward +z). They are oversized a little so they read from the camera.
+const blob = (r, x, y, z, sx = 1, sy = 1, sz = 1) => new THREE.SphereGeometry(r, 14, 10).scale(sx, sy, sz).translate(x, y, z);
+// A lock of hair hanging from (x, y, z), swung out by `tilt` around the z axis.
+const lock = (r, length, x, y, z, tilt = 0) =>
+  new THREE.CapsuleGeometry(r, length, 3, 8).translate(0, -length / 2, 0).rotateZ(tilt).translate(x, y, z);
+// Covers the crown, stopping above the ears and nape so every cut reads as short.
+const cap = (r = 0.207, tip = 0.34) =>
+  new THREE.SphereGeometry(r, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5).rotateX(-tip).translate(0, 0.02, -0.006);
+
+const HAIR = {
+  quiff: () => [cap(), blob(0.1, 0.02, 0.19, 0.09, 1.45, 0.75, 1), blob(0.09, -0.05, 0.2, 0, 1.5, 0.7, 1.3)],
+  // Side part: volume swept across to one side.
+  sidepart: () => [cap(), blob(0.1, 0.04, 0.165, 0.07, 1.5, 0.6, 1.1).rotateZ(-0.15), blob(0.1, 0.02, 0.17, -0.03, 1.4, 0.55, 1.2)],
+  // Tight all round with a short textured top.
+  crop: () => [
+    cap(0.198),
+    ...[-0.09, 0, 0.09].flatMap((x) => [0.1, 0.02, -0.06].map((z) => blob(0.06, x, 0.18 - Math.abs(x) * 0.35 - Math.abs(z) * 0.2, z))),
+  ],
+  afro: () => [blob(0.225, 0, 0.1, -0.065, 1.08, 0.95, 1)],
+  // Tight sides with a squared-off top.
+  flattop: () => [
+    cap(0.197),
+    new THREE.CapsuleGeometry(0.06, 0.04, 4, 14).scale(2.75, 1, 2.8).translate(0, 0.15, -0.01),
+  ],
+  // Shaved sides, with one strip from the forehead to the nape.
+  mohawk: () =>
+    [-0.95, -0.65, -0.35, -0.05, 0.25, 0.55, 0.85, 1.15, 1.45, 1.75].map((a) =>
+      blob(0.085, 0, Math.cos(a) * 0.185, -Math.sin(a) * 0.185, 0.85, 1, 1),
+    ),
+  curls: () => [
+    cap(),
+    ...[0, 1, 2].flatMap((ring) => {
+      const n = [1, 6, 9][ring];
+      return Array.from({ length: n }, (_, i) => {
+        const around = (i / n) * Math.PI * 2;
+        const down = ring * 0.55;
+        const v = new THREE.Vector3(Math.sin(down) * Math.sin(around), Math.cos(down), Math.sin(down) * Math.cos(around));
+        v.applyAxisAngle(new THREE.Vector3(1, 0, 0), -0.2).multiplyScalar(0.215);
+        return blob(0.075, v.x, v.y, v.z);
+      });
+    }),
+  ],
+  slickback: () => [cap(), blob(0.13, 0, 0.14, 0, 1.15, 0.75, 1.5), blob(0.09, 0, 0.09, -0.14, 1.3, 1, 0.7)],
+  // Short twists standing up on top.
+  twists: () => [
+    cap(0.198),
+    ...[-0.11, -0.04, 0.04, 0.11].flatMap((x) =>
+      [0.1, 0.02, -0.06, -0.13].map((z) => lock(0.027, 0.07, x * 1.25, 0.26 - Math.abs(x) * 0.5 - Math.abs(z) * 0.35, z * 1.1, x * 3)),
+    ),
+  ],
+  buzz: () => [cap(0.197)],
+  spikes: () => [
+    cap(),
+    ...[[0, 0.12], [-0.1, 0.07], [0.1, 0.07], [-0.05, -0.02], [0.06, -0.02], [-0.12, -0.06], [0.13, -0.06], [0, -0.12]].map(([x, z]) =>
+      new THREE.ConeGeometry(0.06, 0.19, 7).rotateX(z * 3).rotateZ(-x * 3.5).translate(x * 1.15, 0.235 - Math.abs(x) * 0.4, z),
+    ),
+  ],
+  // Parted in the middle, falling to either side of the forehead.
+  curtains: () => [
+    cap(),
+    ...[-1, 1].map((d) => new THREE.SphereGeometry(0.09, 14, 10).scale(1.35, 0.65, 0.8).rotateZ(-d * 0.55).translate(d * 0.095, 0.135, 0.115)),
+  ],
+};
+const HAIR_STYLES = Object.keys(HAIR);
+
+function hairGeometry(style) {
+  const parts = HAIR[style]();
+  const merged = mergeGeometries(parts);
+  parts.forEach((part) => part.dispose());
+  return merged;
+}
+
+function createPlayer({ kit, shorts, number, name, seed, hairStyle = pick(HAIR_STYLES, seed), toon }) {
   const group = new THREE.Group();
   const mat = (color) => new THREE.MeshToonMaterial({ color, gradientMap: toon });
   const skin = mat(pick(COLORS.skin, seed));
@@ -314,7 +394,7 @@ function createPlayer({ kit, shorts, number, name, seed, toon }) {
   const short = mat(shorts);
   const sock = mat(kit);
   const boot = mat(COLORS.ink);
-  const hair = mat(pick(COLORS.hair, seed));
+  const hair = mat(pick(pick(COLORS.hair, seed), Math.floor(seed / COLORS.skin.length)));
 
   const add = (geometry, material, x, y, z) => {
     const mesh = new THREE.Mesh(geometry, material);
@@ -347,8 +427,8 @@ function createPlayer({ kit, shorts, number, name, seed, toon }) {
   torso.scale.set(1, 1, 0.72);
   add(new THREE.CylinderGeometry(0.07, 0.08, 0.12, 8), skin, 0, 1.66, 0);
   add(new THREE.SphereGeometry(0.19, 18, 14), skin, 0, 1.84, 0);
-  const hairCap = add(new THREE.SphereGeometry(0.2, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), hair, 0, 1.87, -0.01);
-  hairCap.scale.set(1, 0.7, 1);
+  [-1, 1].forEach((dir) => add(new THREE.SphereGeometry(0.045, 8, 8).scale(0.6, 1, 0.8), skin, dir * 0.192, 1.825, 0));
+  add(hairGeometry(hairStyle), hair, 0, 1.84, 0);
 
   const arms = [];
   [-1, 1].forEach((dir) => {
@@ -720,8 +800,9 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange, onF
   });
 
   rig.opponents.forEach((position, i) => {
+    const number = [5, 6, 3, 2, 11, 14, 19, 13][i % 8];
     addPlayer(
-      { kit: COLORS.away, shorts: COLORS.awayShorts, number: [5, 6, 3, 2, 11, 14, 19, 13][i % 8], seed: i + 7 },
+      { kit: COLORS.away, shorts: COLORS.awayShorts, number, seed: i + 7 },
       position,
       new THREE.Vector3(position.x, 0, position.z + 10),
     );
@@ -746,8 +827,8 @@ export function createStadium(canvas, { reducedMotion = false, onGoalChange, onF
       new THREE.Vector3(0, 0, home ? -60 : 60),
     );
   });
-  const keeperPlayer = addPlayer({ kit: COLORS.keeper, shorts: COLORS.ink, number: 1, seed: 3 }, new THREE.Vector3(...KEEPER_START), new THREE.Vector3(0, 0, 0));
-  const oppKeeper = addPlayer({ kit: COLORS.keeperAlt, shorts: COLORS.ink, number: 1, seed: 5 }, new THREE.Vector3(1.5, 0, -PITCH_L / 2 + 2), new THREE.Vector3(0, 0, 0));
+  const keeperPlayer = addPlayer({ kit: COLORS.keeper, shorts: COLORS.ink, number: 1, seed: 3, hairStyle: "quiff" }, new THREE.Vector3(...KEEPER_START), new THREE.Vector3(0, 0, 0));
+  const oppKeeper = addPlayer({ kit: COLORS.keeperAlt, shorts: COLORS.ink, number: 1, seed: 5, hairStyle: "slickback" }, new THREE.Vector3(1.5, 0, -PITCH_L / 2 + 2), new THREE.Vector3(0, 0, 0));
   const oppKeeperHome = oppKeeper.position.clone();
 
   // One match ball. Its position is a pure function of scroll progress: the keeper

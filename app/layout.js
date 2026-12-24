@@ -22,7 +22,7 @@ export const metadata = {
     siteName: "Faisal Abuosbeh",
     title: siteTitle,
     description: siteDescription,
-    // Absolute URL via metadataBase + opengraph-image.js file convention
+    // Absolute URL via metadataBase + opengraph-image.png file convention
   },
   twitter: {
     card: "summary_large_image",
